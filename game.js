@@ -116,7 +116,7 @@ const UNITS=[
  {id:'anubis',name:'아누비스',e:'🐺',o:'egypt',c:'mage',cost:4,hp:850,atk:60,as:0.7,range:3,mana:55,
   lore:'죽은 자의 심장을 깃털과 저울에 다는 자칼 신',sk:'심판의 저울',sd:'체력 비율이 가장 낮은 적에게 {0} 피해. 그 적의 체력이 25% 이하면 즉시 처형합니다.',vals:[650],
   fn(u,b,v){const t=pick(foesOf(b,u),e=>-e.hp/e.maxHp);if(!t)return;fxBeam(b,u,t,'#c9a0ff',4);
-    if(t.hp/t.maxHp<=0.25){fxText(b,t,'처형','#c9a0ff');hit(b,u,t,t.hp+t.shield+1,{pure:true});}else hit(b,u,t,v[0]);}},
+    if(!t.def.boss&&t.hp/t.maxHp<=0.25){fxText(b,t,'처형','#c9a0ff');hit(b,u,t,t.hp+t.shield+1,{pure:true});}else hit(b,u,t,v[0]);}},
  {id:'achilles',name:'아킬레우스',e:'🛡️',o:'greek',c:'fighter',cost:4,hp:920,atk:88,as:0.8,range:1,mana:70,
   lore:'발꿈치 말고는 상처 입지 않는 트로이의 영웅',sk:'불사의 몸',sd:'2초 동안 피해를 받지 않고, 대상을 공격력의 150%로 세 번 연속 벱니다.',vals:[],
   fn(u,b,v){const t=curTarget(b,u);if(!t)return;u.inv=2;fxText(b,u,'무적','#ffe48a');fxBeam(b,u,t,'#ffe48a',4);for(let i=0;i<3;i++)hit(b,u,t,u.atk*1.5);}},
@@ -145,13 +145,42 @@ const UNITS=[
 const UNIT=Object.fromEntries(UNITS.map(d=>[d.id,d]));
 const BY_COST=[[],[],[],[],[],[]];UNITS.forEach(d=>BY_COST[d.cost].push(d.id));
 
+// ───────────────────────── bosses: every fifth round each player fights the same monster instead of a rival
+// hp, atk and vals are for the first boss round; BOSS_POW raises them (health, damage) on the later ones
+const BOSS_EVERY=5,BOSS_POW=[[.95,1.2],[1.7,1.7],[2.6,2.3],[4,3],[4.8,3.5]],BOSS_SCALE=1.62;
+const BOSSES=[
+ {id:'hydra',name:'히드라',e:'🐲',o:'greek',boss:true,cost:5,hp:8000,atk:72,as:0.7,range:1,mana:90,multi:3,
+  lore:'머리를 베면 새 머리가 돋는 레르나 늪의 괴물',sk:'머리 재생',sd:'잘린 머리가 다시 자라 최대 체력의 5%를 회복합니다. 기본 공격은 가까운 적 3명을 한꺼번에 뭅니다.',tip:'근접 영웅이 여럿 붙으면 함께 물립니다. 화력을 모아 빨리 쓰러뜨리세요.',vals:[],
+  fn(u,b){fxRing(b,u.x,u.y,1,'#7fe08a');heal(b,u,u.maxHp*.05,true);}},
+ {id:'fenrir',name:'펜리르',e:'🐺',o:'norse',boss:true,cost:5,hp:7200,atk:62,as:0.9,range:1,mana:70,
+  lore:'신들의 황혼에 사슬을 끊고 달려든다는 거대한 늑대',sk:'사슬을 끊은 도약',sd:'가장 멀리 있는 적에게 뛰어들어 {0} 피해를 주고 1초 기절시킵니다.',tip:'뒤에 둔 사수와 술사를 노립니다. 뒷줄 옆에도 튼튼한 영웅을 두세요.',vals:[220],
+  fn(u,b,v){const t=pick(foesOf(b,u),e=>cheb(u,e)+Math.hypot(u.x-e.x,u.y-e.y)*.1);if(!t)return;leap(b,u,t);fxRing(b,t.x,t.y,0,'#8ac8ff');hit(b,u,t,v[0]);stun(b,t,1);u.target=t.alive?t:null;}},
+ {id:'apep',name:'아포피스',e:'🐍',o:'egypt',boss:true,cost:5,hp:8600,atk:62,as:0.75,range:3,mana:80,
+  lore:'밤마다 태양의 배를 삼키려 드는 혼돈의 뱀',sk:'어둠의 독',sd:'모든 적이 독에 걸려 4초 동안 매초 {0} 피해를 받습니다.',tip:'모두가 조금씩 다칩니다. 회복과 보호막이 있으면 오래 버팁니다.',vals:[30],
+  fn(u,b,v){for(const t of foesOf(b,u)){fxBeam(b,u,t,'#b45aff',3);burn(b,u,t,v[0],4);}}},
+ {id:'bulgasari',name:'불가사리',e:'🐘',o:'east',boss:true,cost:5,hp:5600,atk:46,as:0.7,range:1,mana:70,
+  lore:'쇠붙이를 먹을수록 커지는, 불로만 죽일 수 있다는 괴수',sk:'쇠 먹기',sd:'최대 체력 7%만큼 보호막을 두르고 공격력이 15% 오릅니다. 쓸 때마다 계속 쌓입니다.',tip:'시간이 갈수록 강해집니다. 처음부터 몰아쳐야 합니다.',vals:[],
+  fn(u,b){addShield(b,u,u.maxHp*.07);u.atk*=1.15;fxText(b,u,'공격력 증가','#ffb04a');}},
+ {id:'balor',name:'발로르',e:'👁️',o:'celt',boss:true,cost:5,hp:7100,atk:62,as:0.65,range:1,mana:80,
+  lore:'눈을 뜨면 군대가 쓰러진다는 외눈의 거인 왕',sk:'파멸의 눈',sd:'공격력이 가장 높은 적을 노려봅니다. 그 일직선 위의 모든 적에게 {0} 피해를 주고 1.5초 기절시킵니다.',tip:'영웅을 한 줄로 세우지 말고 옆으로 벌려 놓으세요.',vals:[210],
+  fn(u,b,v){const t=pick(foesOf(b,u),e=>e.atk);if(!t)return;const l=inLine(b,u,t);if(!l.length)return;fxBeam(b,u,l[l.length-1],'#ff4a3a',8);for(const e of l){hit(b,u,e,v[0]);stun(b,e,1.5);}}},
+];
+BOSSES.forEach(d=>UNIT[d.id]=d);
+let bossOrder=[];
+const isBoss=r=>r>0&&r%BOSS_EVERY===0,bossStage=r=>Math.min(BOSS_POW.length,Math.floor(r/BOSS_EVERY))-1;
+const newBossOrder=()=>shuffle(BOSSES.map(d=>d.id)); // a different order every game
+const bossAt=r=>bossOrder[(r/BOSS_EVERY-1)%bossOrder.length];
+// the boss stands on a board of its own, so a battle takes it like any other opponent
+function bossPlayer(r){const p=newPlayer(UNIT[bossAt(r)].name,true);p.boss=bossAt(r);p.board[5][3]=Object.assign(mkInst(p.boss),{pow:BOSS_POW[bossStage(r)]});return p;}
+
+
 // ───────────────────────── players
 let uidc=0;const starUp=[];
 function newPlayer(name,isAI){
   const board=[];for(let y=0;y<ROWS;y++)board.push(Array(COLS).fill(null));
   const origins=['greek','norse','egypt','east','celt'],classes=['guard','fighter','ranger','mage'];
   return {name,isAI,hp:START_HP,gold:0,level:1,xp:0,board,bench:Array(BENCH).fill(null),limbo:null,shop:[],lock:false,alive:true,place:0,
-    lastOpp:null,pref:{o:origins[Math.random()*5|0],c:classes[Math.random()*4|0]}};
+    lastOpp:null,style:'even',pref:{o:origins[Math.random()*5|0],c:classes[Math.random()*4|0]}};
 }
 const mkInst=(id,star=1)=>({uid:++uidc,id,star});
 function slotsOf(p){
@@ -237,14 +266,22 @@ function autoPlace(p){
 
 // ───────────────────────── AI
 function aiScore(p,inst){const d=UNIT[inst.id];return instValue(inst)+(d.o===p.pref.o?1.5:0)+(d.c===p.pref.c?1:0);}
+// how a rival plays: lv = level aimed for by round, keep = gold held back, roll = rerolls a round, own/cost = pull of copies and of dear heroes
+const STYLE={
+ rush:{name:'돌격형',ico:'fighter',col:'#c9472f',d:'돈을 아끼지 않고 초반부터 몰아칩니다. 뒤로 갈수록 힘이 빠집니다.',lv:[1,2,3,3,4,5,5,6,6,6,7,7,7,8,8,8,8],keep:r=>r>=6?20:r>=4?10:0,roll:r=>r>=6?8:0,own:2.8,cost:.4},
+ save:{name:'저축형',ico:'coin',col:'#c98a12',d:'골드를 모아 이자를 받습니다. 초반은 약하지만 후반에 비싼 영웅을 냅니다.',lv:[1,1,1,2,2,3,3,4,4,5,5,5,6,6,6,7,7],keep:(r,p)=>p.hp<20?4:r>=15?20:50,roll:r=>r>=12?3:0,own:1.8,cost:.4},
+ train:{name:'수련형',ico:'level',col:'#7a4fc0',d:'레벨을 천천히 올리고 새로고침을 거듭해 값싼 영웅을 3성까지 키웁니다.',lv:[1,1,2,3,3,4,4,5,5,6,6,6,7,7,7,8,8],keep:(r,p)=>r>=13?4:r>=7?10:30,roll:r=>r>=5?12:0,own:2.8,cost:.3},
+ even:{name:'균형형',ico:'guard',col:'#4a6b86',d:'레벨과 영웅을 고르게 키웁니다.',lv:[1,1,2,3,3,4,4,5,5,6,6,6,7,7,7,8,8],keep:r=>r>=13?4:r>=8?20:30,roll:r=>r>=4?8:0,own:2.5,cost:.3},
+};
+const dealStyles=n=>shuffle(['rush','rush','save','save','train','train','even']).slice(0,n);
 function aiTurn(p){
-  const target=[1,1,2,3,3,4,4,5,5,6,6,6,7,7,7,8,8][Math.min(round,16)];
+  const S=STYLE[p.style]||STYLE.even,target=S.lv[Math.min(round,16)],keep=S.keep(round,p);
   while(p.level<target&&p.gold>=4)buyXP(p);
   const pass=()=>{
     for(let i=0;i<5;i++){
       const id=p.shop[i];if(!id)continue;const d=UNIT[id];if(p.gold<d.cost)continue;
       const all=slotsOf(p);const owned=all.filter(s=>s.inst.id===id).length;
-      const sc=owned*2.5+(d.o===p.pref.o?2:0)+(d.c===p.pref.c?1.5:0)+d.cost*0.3;
+      const sc=owned*S.own+(d.o===p.pref.o?2:0)+(d.c===p.pref.c?1.5:0)+d.cost*S.cost;
       if(sc>=2.5||all.length<p.level+1){
         if(p.bench.indexOf(null)<0&&owned<2){
           const bs=p.bench.map((it,j)=>({it,j})).sort((a,c)=>aiScore(p,a.it)-aiScore(p,c.it))[0];
@@ -255,9 +292,8 @@ function aiTurn(p){
     }
   };
   pass();
-  const keep=round>=13?4:round>=8?20:30;
-  let rolls=0;
-  while(round>=4&&p.gold>=keep+2&&rolls<8){reroll(p);pass();rolls++;}
+  let rolls=0;const max=S.roll(round);
+  while(p.gold>=keep+2&&rolls<max){reroll(p);pass();rolls++;}
   aiArrange(p);
 }
 function aiArrange(p){
@@ -273,11 +309,11 @@ function aiArrange(p){
 
 // ───────────────────────── battle
 function mkBU(inst,team,x,y,counts,owner){
-  const d=UNIT[inst.id],m=STAR_MUL[inst.star-1];
+  const d=UNIT[inst.id],[m,mp]=inst.pow||[STAR_MUL[inst.star-1],STAR_MUL[inst.star-1]];
   // steps 1 and 2 help the trait's own heroes; the whole set helps every ally
   const tv=k=>{const t=tierOf(counts[k]||0,k);return t&&(t===3||d.o===k||d.c===k)?TRAITS[k].vals[t-1]/100:0;};
   const u={uid:++uidc,def:d,star:inst.star,team,owner,x,y,ox:x,oy:y,mv:0,lg:0,lgx:0,lgy:0,
-    hp:d.hp*m,maxHp:d.hp*m,atk:d.atk*m,as:d.as,range:d.range,mana:0,maxMana:d.mana,shield:0,stun:0,
+    hp:d.hp*m,maxHp:d.hp*m,atk:d.atk*mp,as:d.as,range:d.range,mana:0,maxMana:d.mana,shield:0,stun:0,
     cd:0.2+Math.random()*0.4,alive:true,target:null,dr:0,dodge:0,regen:0,revive:0,rage:0,raged:false,revived:false,sp:1,clone:false};
   u.atk*=1+tv('greek');
   if(tierOf(counts.norse||0,'norse')===3)u.as*=1+tv('norse');else u.rage=tv('norse');
@@ -287,7 +323,7 @@ function mkBU(inst,team,x,y,counts,owner){
   u.dr=tv('guard');
   u.maxHp*=1+tv('fighter');u.hp=u.maxHp;
   u.as*=1+tv('ranger');
-  u.sp=1+tv('mage');
+  u.sp=inst.pow?mp:1+tv('mage');
   return u;
 }
 function createBattle(home,away,visual){
@@ -326,15 +362,20 @@ function hit(b,src,t,amt,opt={}){
 }
 function heal(b,u,amt,show){if(!u.alive)return;u.hp=Math.min(u.maxHp,u.hp+amt);if(show||amt>=40)fxNum(b,u,'+'+Math.round(amt),'#7fe0a4');}
 function addShield(b,u,amt){u.shield+=amt;fxRing(b,u.x,u.y,0,'#ffffff');}
-function stun(b,u,s){if(u.alive)u.stun=Math.max(u.stun,s);}
+function stun(b,u,s){if(u.alive)u.stun=Math.max(u.stun,u.def.boss?s/2:s);} // a boss shakes it off sooner
 const SLOW=.6;
 function chill(b,u,s){if(u.alive)u.slow=Math.max(u.slow||0,s);}
 function burn(b,src,t,d,n){if(!t.alive)return;(t.burns=t.burns||[]).push({src,d,n,w:1});}
 // foes on the ray from u through t
 function inLine(b,u,t){const dx=t.x-u.x,dy=t.y-u.y,L=Math.hypot(dx,dy)||1;return foesOf(b,u).map(e=>({e,a:((e.x-u.x)*dx+(e.y-u.y)*dy)/L,o:Math.abs((e.x-u.x)*dy-(e.y-u.y)*dx)/L})).filter(q=>q.a>0&&q.o<.75).sort((p,q)=>p.a-q.a).map(q=>q.e);}
 function push(b,u,t){ // one cell straight away from u, if that cell is free
+  if(t.def.boss)return;
   const x=t.x+Math.sign(t.x-u.x),y=t.y+Math.sign(t.y-u.y);if(!inB(x,y)||b.grid[y][x])return;
   b.grid[t.y][t.x]=null;t.ox=t.x;t.oy=t.y;t.x=x;t.y=y;b.grid[y][x]=t;t.mv=MOVE_T*.6;
+}
+function leap(b,u,t){ // land on the free cell beside t that is nearest to where u stands
+  let c=null,bd=1e9;for(const [dx,dy] of NEI8){const x=t.x+dx,y=t.y+dy;if(x===u.x&&y===u.y)return;if(!inB(x,y)||b.grid[y][x])continue;const d=Math.hypot(x-u.x,y-u.y);if(d<bd){bd=d;c=[x,y];}}
+  if(!c)return;b.grid[u.y][u.x]=null;u.ox=u.x;u.oy=u.y;[u.x,u.y]=c;b.grid[u.y][u.x]=u;u.mv=MOVE_T;
 }
 function stepToward(b,u,t){
   const N=COLS*ROWS,prev=new Int16Array(N).fill(-1),seen=new Uint8Array(N);
@@ -374,12 +415,35 @@ function stepBattle(b,dt){
         u.mana=Math.min(u.maxMana,u.mana+10);u.cd=1/u.as;u.atkT=.36;
         if(u.range>1)fxShot(b,u,t);else{u.lg=0.18;u.lgx=Math.sign(t.x-u.x);u.lgy=Math.sign(t.y-u.y);}
         hit(b,u,t,u.atk,{basic:true});
+        if(u.def.multi)for(const e of foesOf(b,u).filter(e=>e!==t&&cheb(u,e)<=u.range).slice(0,u.def.multi-1))hit(b,u,e,u.atk,{basic:true});
       }
     }else if(!stepToward(b,u,t))u.mv=0.2;
   }
   const a=b.units.some(u=>u.alive&&u.team==='A'),c=b.units.some(u=>u.alive&&u.team==='B');
   if(!a||!c){b.over=true;b.winner=a?'A':c?'B':null;}
   else if(b.t>=TIME_LIMIT){b.over=true;b.winner=null;}
+}
+// a boss falls or the players fail; running out of time is a failure too
+function bossResult(b){const o=b.units.find(u=>u.def.boss);b.late=!!o.alive&&b.units.some(u=>u.alive&&u.team==='A');b.winner=o.alive?'B':'A';return !o.alive;}
+
+// ───────────────────────── boss rewards: three of five kinds, pick one
+const GIFT=[{gold:8,xp:8,cost:3,hp:8},{gold:12,xp:12,cost:4,hp:12},{gold:16,xp:18,cost:5,hp:15},{gold:20,xp:24,cost:5,hp:18}];
+function rewardOpts(p,r){
+  const g=GIFT[Math.min(GIFT.length-1,bossStage(r))],l=[{k:'gold',n:g.gold},{k:'hero',id:drawHero(p,g.cost)}];
+  if(p.level<MAX_LEVEL)l.push({k:'xp',n:g.xp});if(p.hp<START_HP)l.push({k:'heal',n:Math.min(g.hp,START_HP-p.hp)});
+  const own=slotsOf(p).filter(s=>s.inst.star<3&&UNIT[s.inst.id].cost<=g.cost).map(s=>s.inst),one=own.filter(i=>i.star===1),c=one.length?one:own;
+  if(c.length)l.push({k:'copy',id:c[Math.random()*c.length|0].id});
+  return shuffle(l).slice(0,3);
+}
+function giveHero(p,id){const f=p.bench.indexOf(null);if(f>=0)p.bench[f]=mkInst(id);else p.limbo=mkInst(id);combine(p);if(p.limbo){p.gold+=UNIT[id].cost;p.limbo=null;return false;}return true;} // no room: its price in gold
+function applyReward(p,o){
+  if(o.k==='gold')p.gold+=o.n;else if(o.k==='xp')addXP(p,o.n);else if(o.k==='heal')p.hp=Math.min(START_HP,p.hp+o.n);
+  else if(o.k==='hero')return giveHero(p,o.id);else{const a=giveHero(p,o.id),c=giveHero(p,o.id);return a&&c;}
+  return true;
+}
+function aiReward(p,r){
+  const w={gold:p.style==='save'?4:2,hero:3,copy:p.style==='train'?5:3,xp:p.style==='rush'?3:2,heal:p.hp<25?9:p.hp<45?2.5:0};
+  applyReward(p,rewardOpts(p,r).sort((a,c)=>w[c.k]-w[a.k])[0]);
 }
 function runHeadless(b){let n=0;while(!b.over&&n++<5000)stepBattle(b,STEP);}
 
@@ -401,44 +465,51 @@ function fxBolt(b,u){if(b.visual)SND.play('bolt');const [x,y]=unitPos(u);fxPush(
 // ───────────────────────── game flow
 let players=[],human=null,round=0,phase='prep',pairs=[],myPair=null,battle=null,results=[],speed=1;
 const AI_NAMES=['파라오','드루이드','무녀','바이킹','오라클','도사','음유시인'],FACE={'당신':'wukong','파라오':'anubis','드루이드':'dagda','무녀':'gumiho','바이킹':'thor','오라클':'artemis','도사':'houyi','음유시인':'lugh'};
-const avatar=p=>`<img class="av" src="${artSrc(FACE[p.name],1,1)}" alt="" data-id="${FACE[p.name]}" onerror="artFail(this)">`;
+const avatar=p=>`<img class="av${p.boss?' bossav':''}" src="${artSrc(p.boss||FACE[p.name],1,1)}" alt="" data-id="${p.boss||FACE[p.name]}" onerror="artFail(this)">`;
+let reward=null; // boss gifts waiting for the player to choose
 let playing=false,live=false,arena='greek',best=null,seenUnits={};
 const store={get(k){try{return JSON.parse(localStorage.getItem(k));}catch(e){return null;}},set(k,v){try{v==null?localStorage.removeItem(k):localStorage.setItem(k,JSON.stringify(v));}catch(e){}}};
 function startGame(){
-  live=true;uidc=0;human=newPlayer('당신',false);players=[human,...AI_NAMES.map(n=>newPlayer(n,true))];
+  live=true;uidc=0;human=newPlayer('당신',false);players=[human,...AI_NAMES.map(n=>newPlayer(n,true))];reward=null;
+  bossOrder=newBossOrder();const st=dealStyles(AI_NAMES.length);AI_NAMES.forEach((n,i)=>players[i+1].style=st[i]);
   round=0;battle=null;$('log').innerHTML='';$('endModal').hidden=true;
   startPrep();showDefaultInfo();
 }
 // the game is saved at every step of the preparation phase, so a closed tab can be picked up again
 function saveGame(){
   if(!playing||phase!=='prep')return;
-  store.set('gods.save',{v:1,round,uidc,pairs:pairs.map(([a,c,g])=>[players.indexOf(a),players.indexOf(c),g]),players:players.map(p=>Object.assign({},p,{lastOpp:p.lastOpp?players.indexOf(p.lastOpp):-1})),log:$('log').innerHTML.slice(0,4000)});
+  store.set('gods.save',{v:1,round,uidc,bossOrder,pairs:pairs.map(([a,c,g])=>[players.indexOf(a),players.indexOf(c),g]),players:players.map(p=>Object.assign({},p,{lastOpp:p.lastOpp?players.indexOf(p.lastOpp):-1})),log:$('log').innerHTML.slice(0,4000)});
 }
 function loadGame(){
   const d=store.get('gods.save');if(!d||d.v!==1)return false;
   try{
     const ps=d.players;for(const p of ps)for(const it of [...p.board.flat(),...p.bench])if(it&&!UNIT[it.id])return false;
-    players=ps;for(const p of players){p.lastOpp=p.lastOpp>=0?players[p.lastOpp]:null;p.limbo=null;}
-    human=players[0];round=d.round;uidc=d.uidc;pairs=d.pairs.map(([a,c,g])=>[players[a],players[c],g]);myPair=pairs.find(p=>p[0]===human);if(!myPair||!human.alive)return false;
+    players=ps;reward=null;bossOrder=Array.isArray(d.bossOrder)&&d.bossOrder.length===BOSSES.length&&d.bossOrder.every(k=>UNIT[k])?d.bossOrder:newBossOrder();
+    if(players.some(p=>p.isAI&&!STYLE[p.style])){const st=dealStyles(players.length-1);players.slice(1).forEach((p,i)=>p.style=st[i]);} // a save from before rivals had personalities
+    for(const p of players){p.lastOpp=p.lastOpp>=0?players[p.lastOpp]:null;p.limbo=null;}
+    human=players[0];round=d.round;uidc=d.uidc;if(isBoss(round))makePairings();else pairs=d.pairs.map(([a,c,g])=>[players[a],players[c],g]);myPair=pairs.find(p=>p[0]===human);if(!myPair||!human.alive)return false;
     phase='prep';battle=null;$('endModal').hidden=true;$('log').textContent='';for(const m of d.log.matchAll(/<li[^>]*>(.*?)<\/li>/g)){const li=document.createElement('li');li.textContent=m[1].replace(/<[^>]*>/g,'');$('log').append(li);}
     setArena();updateUI();showDefaultInfo();return live=true;
   }catch(e){return false;}
 }
 function setArena(){
-  const k=ARENA_ORDER[Math.floor((round-1)/3)%ARENA_ORDER.length],fresh=k!==arena||!G3||!G3.board;arena=k;
-  if(fresh){if(round>1&&playing)setTimeout(()=>toast(`새 전장 · ${ARENAS[k].name}`),350);showSky(k);SND.arena(k);if(G3)G3.setBoard(k);}
+  const boss=isBoss(round),k=boss?UNIT[bossAt(round)].o:ARENA_ORDER[Math.floor((round-1)/3)%ARENA_ORDER.length],fresh=k!==arena||!G3||!G3.board;arena=k; // a boss is met in its own land
+  if(fresh){if(round>1&&playing&&!boss)setTimeout(()=>toast(`새 전장 · ${ARENAS[k].name}`),350);showSky(k);SND.arena(k);if(G3)G3.setBoard(k);}
   const A=ARENAS[k];$('arenaText').innerHTML=`${A.name}<small>${A.sub}</small>`;
 }
 let skyI=0;
 function showSky(k){const e=$('sky').children;skyI^=1;e[skyI].style.backgroundImage=`url(img/bg_${k}.webp)`;e[skyI].classList.add('on');e[skyI^1].classList.remove('on');}
 function startPrep(){
+  if(reward){openReward();return;}
   round++;phase='prep';battle=null;
   for(const p of players){if(!p.alive)continue;if(round>1)addXP(p,2);p.gold+=5+Math.min(5,Math.floor(p.gold/10));rollShop(p,p.lock);}
   for(const p of players)if(p.alive&&p.isAI)aiTurn(p);
   makePairings();setArena();SND.fight(false);updateUI();
+  if(isBoss(round)){bossIntro(bossAt(round));showUnitInfo(bossAt(round),1);}
 }
 function makePairings(){
   const alive=players.filter(p=>p.alive);let s=null;
+  if(isBoss(round)){const b=bossPlayer(round);pairs=alive.map(p=>[p,b,true]);myPair=pairs.find(p=>p[0]===human);return;}
   for(let k=0;k<10;k++){s=shuffle(alive.slice());let ok=true;for(let i=0;i+1<s.length;i+=2)if(s[i].lastOpp===s[i+1])ok=false;if(ok)break;}
   pairs=[];
   for(let i=0;i<s.length;i+=2){
@@ -460,8 +531,24 @@ function startBattle(){
   }
   updateUI();
 }
+// a boss round: whoever felled it takes a gift, the others lose health but are never knocked out by it
+function finishBoss(){
+  const id=bossAt(round),name=UNIT[id].name,dmg=2*(1+Math.floor(round/3)),won=[],lost=[];
+  for(const [[p],b] of results){
+    p.gold+=b.coins.A;const ok=bossResult(b),hp0=p.hp;(ok?won:lost).push(p);
+    if(ok){if(p!==human)aiReward(p,round);}else p.hp=Math.max(1,p.hp-dmg);
+    if(b!==battle)continue;
+    if(ok)reward=rewardOpts(human,round);
+    b.banner=ok?{t:'토벌 성공',s:'보상을 하나 고르세요'}:{t:'토벌 실패',s:`체력 −${hp0-p.hp}`};b.banner.at=b.endT;
+    if(p.hp<hp0)b.banner.loss={d:hp0-p.hp,from:hp0,to:p.hp,late:b.late};
+  }
+  const me=won.includes(human),li=document.createElement('li');li.className='me';
+  li.innerHTML=`R${round} 보스 ${name}: <b class="${me?'w':'l'}">당신 ${me?'토벌':'실패'}</b> · 토벌 ${won.length}명, 실패 ${lost.length}명`;$('log').prepend(li);
+  phase='result';SND.fight(false);SND.play(me?'win':'lose');if(!me){stage.classList.remove('shake');void stage.offsetWidth;stage.classList.add('shake');}
+  updateUI();if(reward)setTimeout(()=>{if(reward&&playing&&phase==='result')openReward();},1500);
+}
 function finishBattle(){
-  results.push([myPair,battle]);
+  results.push([myPair,battle]);if(isBoss(round)){finishBoss();return;}
   const base=1+Math.floor(round/3);
   const surv=(b,team)=>b.units.filter(u=>u.alive&&u.team===team&&!u.clone).reduce((s,u)=>s+u.star,0);
   const logEl=document.getElementById('log');
@@ -523,6 +610,24 @@ async function setDone(k){ // the whole set of a trait stands on the board
   c.innerHTML=`<div class="band" style="background-image:url(${bg})"></div><div class="crew">${crew.map(([id,s],i)=>artImg(id,s,0,`style="--i:${i}"`)).join('')}</div><div class="tx set"><span>${t.name} 세트 완성</span>${t.title}<em>${stepText(k,2)}</em></div>`;
   c.hidden=false;clearTimeout(cutT);cutT=setTimeout(()=>{c.hidden=true;c.innerHTML='';},2800);
 }
+function bossIntro(id){
+  const d=UNIT[id],c=$('cut');SND.play('dusk');c.style.setProperty('--oc',ORIGIN_COLOR[d.o]);
+  c.innerHTML=`<div class="band" style="background-image:url(img/bg_${d.o}.webp)"></div>${artImg(id,1)}<div class="tx"><span>보스 라운드</span>${esc(d.name)}</div>`;c.hidden=false;clearTimeout(cutT);cutT=setTimeout(()=>{c.hidden=true;c.innerHTML='';},2100);
+}
+const GIFT_TXT={gold:o=>['골드 +'+o.n,'바로 쓰거나 모아 두세요'],xp:o=>['경험치 +'+o.n,`레벨을 바로 올립니다 (지금 ${human.level})`],heal:o=>['체력 +'+o.n,`${human.hp} → ${human.hp+o.n}`],
+  hero:o=>[UNIT[o.id].name,`${UNIT[o.id].cost}골드 영웅 1명을 얻습니다`],copy:o=>[UNIT[o.id].name+' ×2','가진 영웅의 1성 2명을 더 얻습니다']};
+const GIFT_ICO={gold:'coin',xp:'level',heal:'heart'};
+function openReward(){
+  if(!reward)return;
+  $('rwName').textContent=UNIT[bossAt(round)].name;
+  $('rwList').innerHTML=reward.map((o,i)=>{const [t,s]=GIFT_TXT[o.k](o),d=o.id&&UNIT[o.id];return `<button type="button" class="rw k-${o.k}" data-i="${i}"${d?` style="--oc:${ORIGIN_COLOR[d.o]};--tc:${TIER_COLOR[d.cost]}"`:''}><span class="ri">${d?artImg(o.id,1):ico(GIFT_ICO[o.k])}</span><b>${esc(t)}</b><small>${s}</small>${d?`<span class="rc">${ico(d.o)}${TRAITS[d.o].name} ${ico(d.c)}${TRAITS[d.c].name}</span>`:''}</button>`;}).join('');
+  $('rewardModal').hidden=false;$('rewardModal').firstElementChild.focus({preventScroll:true});
+}
+$('rwList').addEventListener('click',e=>{
+  const b=e.target.closest('.rw');if(!b||!reward)return;const o=reward[+b.dataset.i],[t]=GIFT_TXT[o.k](o);reward=null;$('rewardModal').hidden=true;
+  const all=applyReward(human,o);SND.play(o.k==='gold'?'sell':o.k==='xp'?'xp':'buy');toast(all?`보상 · ${t}`:'벤치가 가득 차 못 받은 영웅은 골드로 받았습니다');updateUI();
+});
+$('btnRwLater').addEventListener('click',()=>{$('rewardModal').hidden=true;});
 const stepText=(k,i)=>`${i===2?'아군 전체':TRAITS[k].name+' 영웅'} · ${TRAITS[k].desc(TRAITS[k].vals[i],i)}`;
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 
@@ -539,11 +644,11 @@ function updateUI(){
   $('btnXp').disabled=!prep||human.gold<4||human.level>=MAX_LEVEL;
   $('btnRoll').disabled=!prep||human.gold<2;
   const f=$('btnFight');
-  f.textContent=prep?'전투 시작':phase==='battle'?'전투 중':phase==='result'?'다음 라운드':'게임 종료';
+  f.textContent=prep?'전투 시작':phase==='battle'?'전투 중':phase==='result'?(reward?'보상 고르기':'다음 라운드'):'게임 종료';
   f.disabled=phase==='battle'||phase==='over';
   renderDeploy(prep);renderLock();renderSort();
   const opp=myPair?myPair[1]:null;
-  $('vsText').innerHTML=opp?`${avatar(opp)}<span>${esc(opp.name)} <small>${myPair[2]?'유령 복제 · ':''}${prep?'다음 상대':phase==='battle'?'전투 중':'전투 종료'}</small></span>`:'';
+  $('vsText').innerHTML=opp?`${avatar(opp)}<span>${esc(opp.name)} <small>${opp.boss?'보스 · ':myPair[2]?'유령 복제 · ':''}${STYLE[opp.style]&&!opp.boss?STYLE[opp.style].name+' · ':''}${prep?'다음 상대':phase==='battle'?'전투 중':'전투 종료'}</small></span>`:'';
   $('dmgPanel').hidden=prep;if(!prep)renderDamage();
   renderShop();renderTraits();renderPlayers();saveGame();
 }
@@ -620,6 +725,7 @@ function renderTraits(){
 const boardOf=p=>slotsOf(p).filter(s=>s.where==='board').map(s=>s.inst).sort((a,c)=>c.star-a.star||UNIT[c.id].cost-UNIT[a.id].cost||a.id.localeCompare(c.id));
 const activeOf=p=>{const c=traitCounts(p);return Object.keys(c).map(k=>({k,n:c[k],t:tierOf(c[k],k)})).filter(o=>o.t).sort((a,b)=>b.t-a.t||b.n-a.n);};
 const mini=i=>`<span class="mf" style="--oc:${ORIGIN_COLOR[UNIT[i.id].o]};--sc:${STAR_COLOR[i.star-1]}">${artImg(i.id,i.star,1)}${i.star>1?`<u>${'<b></b>'.repeat(i.star)}</u>`:''}</span>`;
+const styleTag=p=>{const s=STYLE[p.style];return s?`<i class="sty" style="--sc:${s.col}" title="${s.name}: ${s.d}">${s.name.slice(0,2)}</i>`:'';};
 let infoPlayer=null,plRows=[];
 function renderPlayers(){ // every player with the heroes on their board; only rows that changed are drawn again
   const el=$('plist'),opp=myPair?myPair[1]:null;
@@ -629,8 +735,8 @@ function renderPlayers(){ // every player with the heroes on their board; only r
   list.forEach((p,i)=>{
     const vs=p===opp&&p.alive,team=boardOf(p),act=activeOf(p),b=el.children[i];
     const cls=`pl${p===human?' me':''}${p.alive?'':' dead'}${vs?' vs':''}`;
-    const label=`${p.name}, 레벨 ${p.level}, ${p.alive?`체력 ${p.hp}`:`${p.place}위로 탈락`}${vs?', 이번 상대':''}. 출전: ${team.map(u=>`${UNIT[u.id].name} ${u.star}성`).join(', ')||'없음'}`;
-    const html=`<span class="pav">${avatar(p)}<i>${p.level}</i></span><span class="pn"><span class="who">${esc(p.name)}</span>${vs?'<em>상대</em>':''}<span class="bar"><i style="width:${p.hp/START_HP*100}%"></i></span><span class="pt">${act.slice(0,4).map(o=>`<i class="${o.t===3?'full':''}" style="--oc:${ORIGIN_COLOR[o.k]}">${ico(o.k)}</i>`).join('')}</span><span class="hpv">${p.alive?p.hp:p.place+'위'}</span></span><span class="mt">${team.map(mini).join('')||'<small>출전한 영웅 없음</small>'}</span>`;
+    const label=`${p.name}${p.isAI?` (${STYLE[p.style].name})`:''}, 레벨 ${p.level}, ${p.alive?`체력 ${p.hp}`:`${p.place}위로 탈락`}${vs?', 이번 상대':''}. 출전: ${team.map(u=>`${UNIT[u.id].name} ${u.star}성`).join(', ')||'없음'}`;
+    const html=`<span class="pav">${avatar(p)}<i>${p.level}</i></span><span class="pn"><span class="who">${esc(p.name)}</span>${p.isAI?styleTag(p):''}${vs?'<em>상대</em>':''}<span class="bar"><i style="width:${p.hp/START_HP*100}%"></i></span><span class="pt">${act.slice(0,4).map(o=>`<i class="${o.t===3?'full':''}" style="--oc:${ORIGIN_COLOR[o.k]}">${ico(o.k)}</i>`).join('')}</span><span class="hpv">${p.alive?p.hp:p.place+'위'}</span></span><span class="mt">${team.map(mini).join('')||'<small>출전한 영웅 없음</small>'}</span>`;
     b.dataset.p=players.indexOf(p);const key=cls+label+html;if(plRows[i]===key)return;plRows[i]=key;
     b.className=cls;b.setAttribute('aria-label',label);b.innerHTML=html;
   });
@@ -639,7 +745,7 @@ function renderPlayers(){ // every player with the heroes on their board; only r
 function showPlayerInfo(p){
   infoHero=null;hoverKey='';infoPlayer=p;
   const team=boardOf(p),act=activeOf(p);
-  $('info').innerHTML=`<div class="ph">${avatar(p)}<h2>${esc(p.name)}<small>레벨 ${p.level} · ${p.alive?`체력 ${p.hp}`:`${p.place}위로 탈락`}</small></h2></div>
+  $('info').innerHTML=`<div class="ph">${avatar(p)}<h2>${esc(p.name)}<small>레벨 ${p.level} · ${p.alive?`체력 ${p.hp}`:`${p.place}위로 탈락`}</small></h2></div>${p.isAI&&STYLE[p.style]?`<p class="stl" style="--sc:${STYLE[p.style].col}">${ico(STYLE[p.style].ico)}<span><b>${STYLE[p.style].name}</b> ${STYLE[p.style].d}</span></p>`:''}
     ${team.length?`<div class="tunits named">${team.map(i=>`<div>${face(i.id,i.star)}<small>${esc(UNIT[i.id].name)}</small></div>`).join('')}</div>`:'<p class="none">아직 출전한 영웅이 없습니다.</p>'}
     ${act.length?`<div class="pact">${act.map(o=>`<div style="--oc:${ORIGIN_COLOR[o.k]}"${o.t===3?' class="full"':''}>${ico(o.k)}<b>${TRAITS[o.k].name} ${o.n}</b><span>${TRAITS[o.k].desc(TRAITS[o.k].vals[o.t-1],o.t-1)}</span></div>`).join('')}</div>`:team.length?'<p class="none">켜진 시너지가 없습니다.</p>':''}`;
 }
@@ -651,8 +757,13 @@ const statGrid=(d,star,live)=>{const m=STAR_MUL[star-1];return `<div class="sgri
     <div><small>${ico('range')}사거리</small>${d.range===1?'근접':d.range+'칸'}</div><div><small>${ico('mana')}마나</small>${d.mana}</div><div><small>${ico('coin')}판매가</small>${d.cost*Math.pow(3,star-1)}</div></div>`;};
 const skillBox=(d,star)=>`<div class="skill"><b>${esc(d.sk)}</b>${esc(d.sd).replace(/\{(\d)\}/g,(_,i)=>fmtVals(d.vals[+i],star))}</div>`;
 function fmtVals(base,star){return STAR_MUL.map((m,i)=>{const v=Math.round(base*m);return i===star-1?`<span class="cur">${v}</span>`:v;}).join(' / ');}
+const powNow=()=>isBoss(round)?BOSS_POW[bossStage(round)]:BOSS_POW[0];
+const bossGrid=(d,p,live)=>`<div class="sgrid"><div><small>${ico('heart')}체력</small>${Math.round(live?live.hp:d.hp*p[0]).toLocaleString()}</div><div><small>${ico('atk')}공격력</small>${Math.round(live?live.atk:d.atk*p[1])}</div><div><small>${ico('speed')}공속</small>${d.as.toFixed(2)}</div><div><small>${ico('range')}사거리</small>${d.range===1?'근접':d.range+'칸'}</div><div><small>${ico('mana')}마나</small>${d.mana}</div></div>`;
+const bossBody=(d,p,live)=>`<div class="chips"><span class="chip" style="--cc:#a02f3a;--ci:#fff">${ico('fighter')}보스</span><span class="chip" style="--cc:${ORIGIN_COLOR[d.o]};--ci:#fff">${ico(d.o)}${TRAITS[d.o].name}</span></div>`;
+const bossSkill=(d,p)=>`<div class="skill"><b>${esc(d.sk)}</b>${esc(d.sd).replace(/\{(\d)\}/g,(_,i)=>`<span class="cur">${Math.round(d.vals[+i]*p[1])}</span>`)}</div><p class="tip"><b>공략</b> ${esc(d.tip)}</p>`;
 function showUnitInfo(id,star,live){
   const d=UNIT[id];infoPlayer=null;infoHero=id;infoStar=star;
+  if(d.boss){const p=powNow();$('info').innerHTML=`<div class="hero boss" style="--oc:${ORIGIN_COLOR[d.o]};--tc:#a02f3a;background-image:url(img/bg_${d.o}.webp)">${artImg(id,1)}</div><h3>${esc(d.name)}</h3>${bossBody(d)}${bossGrid(d,p,live)}${bossSkill(d,p)}`;return;}
   $('info').innerHTML=`<div class="hero" style="--oc:${ORIGIN_COLOR[d.o]};--tc:${TIER_COLOR[d.cost]};--sc:${STAR_COLOR[star-1]};background-image:url(img/bg_${d.o}.webp)">${artImg(id,star)}<span class="st">${'★'.repeat(star)}</span><span class="cc">${d.cost}</span></div>
     <h3>${esc(d.name)}</h3>${chips(d)}${statGrid(d,star,live)}${skillBox(d,star)}`;
 }
@@ -680,10 +791,10 @@ function slotAtCell(c){
   const x=Math.round(c.x),y=Math.round(c.y);return inB(x,y)?{where:'board',x,y}:null;
 }
 // a figure stands taller than its cell, so test the drawn body first and the floor second
-function bodyAt(px,py,list){let best=null;for(const o of list){const [x0,y0]=proj(o.x,o.y),[,y1]=proj(o.x,o.y,(o.h||1.25)*LEAN_H),w=cellW(o.x,o.y);if(Math.abs(px-x0)<w*.4&&py>y1&&py<y0+w*.28&&(!best||o.y>best.y))best=o;}return best;}
+function bodyAt(px,py,list){let best=null;for(const o of list){const [x0,y0]=proj(o.x,o.y),[,y1]=proj(o.x,o.y,(o.h||1.25)*LEAN_H),w=cellW(o.x,o.y)*(o.w||1);if(Math.abs(px-x0)<w*.4&&py>y1&&py<y0+w*.28&&(!best||o.y>best.y))best=o;}return best;}
 function slotAt(px,py){
   const list=[];human.bench.forEach((it,i)=>{if(it)list.push({x:benchX(i),y:BENCH_ROW,h:1,s:{where:'bench',i}});});
-  if(phase==='prep')for(let y=0;y<ROWS;y++)for(let x=0;x<COLS;x++){const opp=myPair&&myPair[1];if(y<HALF?opp&&opp.board[ROWS-1-y][COLS-1-x]:human.board[y][x])list.push({x,y,s:{where:'board',x,y}});}
+  if(phase==='prep')for(let y=0;y<ROWS;y++)for(let x=0;x<COLS;x++){const opp=myPair&&myPair[1];const it=y<HALF?opp&&opp.board[ROWS-1-y][COLS-1-x]:human.board[y][x];if(it)list.push({x,y,s:{where:'board',x,y},...(UNIT[it.id].boss?{h:2.4,w:1.9}:{})});}
   const b=bodyAt(px,py,list);return b?b.s:slotAtCell(unproj(px,py));
 }
 const slotPos=s=>s.where==='bench'?{x:benchX(s.i),y:BENCH_ROW}:{x:s.x,y:s.y};
@@ -691,7 +802,7 @@ function dragPos(){const a=unproj(drag.sx,drag.sy),o=slotPos(drag.from),c=unproj
 function overShop(e){const r=$('shop').getBoundingClientRect();return e.clientX>=r.left&&e.clientX<=r.right&&e.clientY>=r.top&&e.clientY<=r.bottom;}
 function hoverInfo(px,py){
   if(battle&&phase!=='prep'){
-    const o=bodyAt(px,py,battle.units.filter(u=>u.alive).map(u=>{const [x,y]=unitPos(u);return {x,y,u};})),best=o&&o.u;
+    const o=bodyAt(px,py,battle.units.filter(u=>u.alive).map(u=>{const [x,y]=unitPos(u);return {x,y,u,h:u.def.boss?2.4:0,w:u.def.boss?1.9:1};})),best=o&&o.u;
     if(best){const k='b'+best.uid;if(k!==hoverKey){hoverKey=k;showUnitInfo(best.def.id,best.star,best);}}
     return;
   }
@@ -740,7 +851,7 @@ $('btnXp').addEventListener('click',()=>{if(phase==='prep'&&buyXP(human)){SND.pl
 $('btnRoll').addEventListener('click',()=>{if(phase==='prep'&&reroll(human)){SND.play('roll');updateUI();}});
 $('btnLock').addEventListener('click',()=>{if(phase==='over')return;human.lock=!human.lock;SND.play('click');toast(human.lock?'상점 잠금 · 다음 라운드에도 이 카드를 유지합니다':'상점 잠금 해제');updateUI();});
 $('btnSort').addEventListener('click',()=>{autoSort=!autoSort;store.set('gods.sort',autoSort);SND.play('click');toast(autoSort?'벤치 정렬 켬 · 같은 영웅끼리 옆에 모읍니다':'벤치 정렬 끔 · 놓은 자리에 그대로 둡니다');updateUI();});
-$('btnFight').addEventListener('click',()=>{if(phase==='prep')startBattle();else if(phase==='result')startPrep();});
+$('btnFight').addEventListener('click',()=>{if(phase==='prep')startBattle();else if(phase==='result'){if(reward)SND.play('click');startPrep();}});
 function setSpeed(v){speed=v;$('btnSpeed').textContent=v+'×';store.set('gods.speed',v);}
 $('btnSpeed').addEventListener('click',()=>{SND.play('click');setSpeed(speed%3+1);});
 const openHelp=()=>{SND.play('click');$('helpModal').hidden=false;$('btnHelpClose').focus();};
@@ -768,10 +879,10 @@ function showTitle(){
 // the start button stays closed until the title art is in; with a saved game it says that it begins another one
 let ready=false;
 function paintStart(){const b=$('btnStart');b.disabled=!ready;b.textContent=!ready?'불러오는 중':$('btnResume').hidden?'게임 시작':'새 게임';}
-function exitToTitle(){SND.play('click');clearTimeout(cutT);$('cut').hidden=true;$('cut').innerHTML='';$('sheet').hidden=true;$('toast').classList.remove('show');showTitle();($('btnResume').hidden?$('btnStart'):$('btnResume')).focus({preventScroll:true});}
+function exitToTitle(){SND.play('click');clearTimeout(cutT);$('cut').hidden=true;$('cut').innerHTML='';$('sheet').hidden=true;$('rewardModal').hidden=true;$('toast').classList.remove('show');showTitle();($('btnResume').hidden?$('btnStart'):$('btnResume')).focus({preventScroll:true});}
 let warmed=false;
 function warm(){ // fetch card art and backdrops quietly, so cards and maps never pop in
-  if(warmed)return;warmed=true;const q=[...UNITS.map(u=>artSrc(u.id,1,1)),...ARENA_ORDER.map(k=>`img/bg_${k}.webp`),...UNITS.map(u=>artSrc(u.id,1))];
+  if(warmed)return;warmed=true;const q=[...UNITS.map(u=>artSrc(u.id,1,1)),...ARENA_ORDER.map(k=>`img/bg_${k}.webp`),...UNITS.map(u=>artSrc(u.id,1)),...BOSSES.flatMap(u=>[artSrc(u.id,1),artSrc(u.id,1,1)])];
   const next=()=>{const s=q.shift();if(!s)return;const i=new Image();i.onload=i.onerror=next;i.src=s;};for(let i=0;i<4;i++)next();
 }
 function leaveTitle(){warm();$('title').hidden=true;playing=true;shopKey='';resizeStage();}
@@ -781,21 +892,23 @@ for(const id of ['btnExit','btnHome','btnEndHome'])$(id).addEventListener('click
 let dexMode='art';
 let dexFilter='all';
 function renderDex(){
-  const keys=['all',...Object.keys(TRAITS)];
-  $('dexFilters').innerHTML=keys.map(k=>`<button type="button" data-k="${k}" aria-pressed="${dexFilter===k}">${k==='all'?'전체':ico(k)+TRAITS[k].name}</button>`).join('');
-  const list=UNITS.filter(d=>dexFilter==='all'||d.o===dexFilter||d.c===dexFilter).slice().sort((a,b)=>a.cost-b.cost||a.o.localeCompare(b.o));
-  $('dexGrid').innerHTML=list.map(d=>`<button type="button" class="dexcard${d.id===dexSel?' sel':''}" data-id="${d.id}" style="--tc:${TIER_COLOR[d.cost]};--oc:${ORIGIN_COLOR[d.o]}">${artImg(d.id,dexStar,1)}<span class="cn">${esc(d.name)}</span></button>`).join('');
+  const keys=['all','boss',...Object.keys(TRAITS)];
+  $('dexFilters').innerHTML=keys.map(k=>`<button type="button" data-k="${k}" aria-pressed="${dexFilter===k}">${k==='all'?'전체':k==='boss'?ico('fighter')+'보스':ico(k)+TRAITS[k].name}</button>`).join('');
+  const list=dexFilter==='boss'?BOSSES:UNITS.filter(d=>dexFilter==='all'||d.o===dexFilter||d.c===dexFilter).slice().sort((a,b)=>a.cost-b.cost||a.o.localeCompare(b.o));
+  $('dexGrid').innerHTML=list.map(d=>`<button type="button" class="dexcard${d.id===dexSel?' sel':''}" data-id="${d.id}" style="--tc:${TIER_COLOR[d.cost]};--oc:${ORIGIN_COLOR[d.o]}">${artImg(d.id,d.boss?1:dexStar,1)}<span class="cn">${esc(d.name)}</span></button>`).join('');
   $('dexTraits').innerHTML=Object.keys(TRAITS).map(k=>{const t=TRAITS[k];return `<div class="synb" style="--oc:${ORIGIN_COLOR[k]}"><h3>${ico(k)}${t.name} · ${t.title}</h3>${stepsOf(k).map((n,i)=>`<p${i===2?' class="full"':''}><b>${n}</b>${stepText(k,i)}</p>`).join('')}<div class="tunits">${traitUnits(k)}</div></div>`;}).join('');
 }
 $('dexFilters').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;SND.play('click');dexFilter=b.dataset.k;renderDex();});
+const ACTS='<div class="acts" style="margin-top:12px"><button class="btn" type="button" id="dexAtk">공격 보기</button><button class="btn" type="button" id="dexCast">스킬 보기</button></div>';
 function renderViewer(){
   const d=UNIT[dexSel],v=$('dexView'),three=dexMode==='3d'&&G3;
   v.style.cssText=`--oc:${ORIGIN_COLOR[d.o]};background-image:url(img/bg_${d.o}.webp)`;$('dexMode').hidden=!G3;
   for(const b of $('dexMode').children)b.setAttribute('aria-pressed',b.dataset.m===dexMode);
-  const im=$('dexImg');im.hidden=!!three;$('dexCv').hidden=!three;im.dataset.id=d.id;im.onerror=()=>artFail(im);im.src=artSrc(d.id,dexStar);im.alt=`${d.name} ${dexStar}성`;
-  $('dexInfo').innerHTML=`<h3>${esc(d.name)}</h3>${chips(d)}
+  const im=$('dexImg');im.hidden=!!three;$('dexCv').hidden=!three;im.dataset.id=d.id;im.onerror=()=>artFail(im);im.src=artSrc(d.id,d.boss?1:dexStar);im.alt=d.boss?d.name:`${d.name} ${dexStar}성`;
+  if(d.boss)$('dexInfo').innerHTML=`<h3>${esc(d.name)}</h3>${bossBody(d)}<p class="lore">${esc(d.lore)}</p>${bossGrid(d,BOSS_POW[0])}${bossSkill(d,BOSS_POW[0])}<p class="lore">능력치는 처음 만나는 ${BOSS_EVERY}라운드 기준이고, 뒤에 나올수록 강해집니다.</p>${three?ACTS:''}`;
+  else $('dexInfo').innerHTML=`<h3>${esc(d.name)}</h3>${chips(d)}
     <p class="lore">${esc(d.lore)} · ${d.cost}골드</p><div class="starsw" role="group" aria-label="별 등급">${[1,2,3].map(n=>`<button type="button" data-s="${n}" aria-pressed="${n===dexStar}">${'★'.repeat(n)}<small>${n}성</small></button>`).join('')}</div>
-    ${statGrid(d,dexStar)}${skillBox(d,dexStar)}${three?'<div class="acts" style="margin-top:12px"><button class="btn" type="button" id="dexAtk">공격 보기</button><button class="btn" type="button" id="dexCast">스킬 보기</button></div>':''}`;
+    ${statGrid(d,dexStar)}${skillBox(d,dexStar)}${three?ACTS:''}`;
   for(const b of $('dexInfo').querySelectorAll('.starsw button'))b.onclick=()=>{SND.play(b.dataset.s==='1'?'click':'star'+b.dataset.s);dexStar=+b.dataset.s;renderDex();renderViewer();$('dexInfo').querySelector(`[data-s="${dexStar}"]`).focus();};
   if(three){$('dexAtk').onclick=()=>{dexAct={k:'atk',t0:performance.now(),dur:700};};$('dexCast').onclick=()=>{dexAct={k:'cast',t0:performance.now(),dur:1100};};}
 }
@@ -803,7 +916,7 @@ $('dexMode').addEventListener('click',e=>{const b=e.target.closest('button');if(
 function selectDex(id){dexSel=id;dexYaw=.4;dexSpin=true;dexAct=null;renderViewer();for(const c of document.querySelectorAll('.dexcard'))c.classList.toggle('sel',c.dataset.id===id);}
 $('dexGrid').addEventListener('click',e=>{const c=e.target.closest('.dexcard');if(c){SND.play('click');selectDex(c.dataset.id);$('dexModal').firstElementChild.scrollTo({top:0,behavior:'smooth'});}});
 {const c=$('dexCv');let px=null;c.addEventListener('pointerdown',e=>{px=e.clientX;dexSpin=false;c.setPointerCapture(e.pointerId);});c.addEventListener('pointermove',e=>{if(px!=null){dexYaw+=(e.clientX-px)*.012;px=e.clientX;}});for(const n of ['pointerup','pointercancel'])c.addEventListener(n,()=>{px=null;});}
-const openDex=()=>{SND.play('click');if(infoHero&&playing){dexSel=infoHero;dexStar=infoStar;}renderDex();selectDex(dexSel);$('dexModal').hidden=false;$('dexModal').firstElementChild.scrollTop=0;};
+const openDex=()=>{SND.play('click');if(infoHero&&playing){dexSel=infoHero;if(!UNIT[infoHero].boss)dexStar=infoStar;}renderDex();selectDex(dexSel);$('dexModal').hidden=false;$('dexModal').firstElementChild.scrollTop=0;};
 $('btnDex').addEventListener('click',openDex);$('btnTDex').addEventListener('click',openDex);
 $('btnDexClose').addEventListener('click',()=>{$('dexModal').hidden=true;});
 $('dexModal').addEventListener('click',e=>{if(e.target.id==='dexModal')e.currentTarget.hidden=true;});
@@ -889,8 +1002,8 @@ function unproj(px,py){
   return p?{x:p.x+(COLS-1)/2,y:p.z+(ROWS-1)/2}:{x:-9,y:-9};
 }
 const cellW=(x,y)=>proj(x+.5,y)[0]-proj(x-.5,y)[0];
-const heroH=(id,star=1)=>G3?Math.min(1.72,HERO3D.getRig(id,star).box.max.y*HERO3D.getRig(id).size)*starScale(star)*LEAN_H+.1:.9;
-const starScale=s=>[.82,.93,1.08][s-1]||.84;
+const heroH=(id,star=1)=>G3?Math.min(UNIT[id].boss?1.9:1.72,HERO3D.getRig(id,star).box.max.y*HERO3D.getRig(id).size)*sizeOf(id,star)*LEAN_H+.1:.9;
+const starScale=s=>[.82,.93,1.08][s-1]||.84,sizeOf=(id,star)=>UNIT[id].boss?BOSS_SCALE:starScale(star);
 
 // ───────── keep one 3D figure per visible unit
 function figure(key,id,star,variant){
@@ -928,14 +1041,14 @@ function sync3D(now,dt){
       if(u.mv>0&&(u.x!==u.ox||u.y!==u.oy))yaw=Math.atan2(u.x-u.ox,u.y-u.oy);else if(u.target&&(u.target.x!==u.x||u.target.y!==u.y))yaw=Math.atan2(u.target.x-u.x,u.target.y-u.y);
       const won=battle.over&&u.alive&&battle.winner===u.team;if(won)yaw=.0;
       const dead=u.alive?0:Math.min(1,u.deadT/.75);
-      place(f,x,y,yaw,dt*speed,{team:u.alive?u.team:null,scale:(u.clone?.72:starScale(u.star))*(1-dead*dead),lift:-dead*dead*.3,yaw0:PREP_YAW[u.team]});
+      place(f,x,y,yaw,dt*speed,{team:u.alive?u.team:null,scale:(u.clone?.72:sizeOf(u.def.id,u.star))*(1-dead*dead),lift:-dead*dead*.3,yaw0:PREP_YAW[u.team]});
       f.I.root.rotation.x=-dead*1.3;
       const tick=k=>{if(u[k]>0)u[k]=Math.max(0,u[k]-dt*speed);return u[k]||0;},a=tick('atkT'),c=tick('castT'),h=tick('hitT');
       HERO3D.pose(f.I,{t,walk:u.mv>0&&!battle.over?1:0,atk:a>0?1-a/.36:-1,cast:c>0?1-c/.7:-1,hit:h/.16,stun:u.alive&&u.stun>0,win:won});
     }
   }else{
     const opp=myPair&&myPair[1];
-    if(opp)for(let y=HALF;y<ROWS;y++)for(let x=0;x<COLS;x++){const it=opp.board[y][x];if(!it)continue;const f=figure('o'+it.uid,it.id,it.star,'dim');place(f,COLS-1-x,ROWS-1-y,PREP_YAW.B,dt,{scale:starScale(it.star)});HERO3D.pose(f.I,{t:t*.5});}
+    if(opp)for(let y=HALF;y<ROWS;y++)for(let x=0;x<COLS;x++){const it=opp.board[y][x];if(!it)continue;const f=figure('o'+it.uid,it.id,it.star,'dim');place(f,COLS-1-x,ROWS-1-y,PREP_YAW.B,dt,{scale:sizeOf(it.id,it.star)});HERO3D.pose(f.I,{t:t*.5});}
     for(let y=HALF;y<ROWS;y++)for(let x=0;x<COLS;x++){const it=human.board[y][x];if(it&&!(drag&&drag.moved&&drag.inst===it)){const f=figure('i'+it.uid,it.id,it.star,'n');place(f,x,y,PREP_YAW.A,dt,{team:'A',scale:starScale(it.star)});HERO3D.pose(f.I,{t});}}
   }
   human.bench.forEach((it,i)=>{if(it&&!(drag&&drag.moved&&drag.inst===it)){const f=figure('i'+it.uid,it.id,it.star,'n');place(f,benchX(i),BENCH_ROW,.12,dt,{scale:.8*starScale(it.star)});HERO3D.pose(f.I,{t});}});
@@ -957,7 +1070,7 @@ function portrait(id,out,o={}){
   const g=out.getContext('2d'),sw=Math.round(ww*DPR),sh=Math.round(h*DPR);g.clearRect(0,0,out.width,out.height);g.drawImage(glCv,0,glCv.height-sh,sw,sh,0,0,out.width,out.height);
 }
 const THUMB={};
-function makeThumbs(){if(!G3)return;const c=document.createElement('canvas');for(const d of UNITS){c.width=216;c.height=150;portrait(d.id,c,{bust:true,still:true});THUMB[d.id]=c.toDataURL('image/png');}}
+function makeThumbs(){if(!G3)return;const c=document.createElement('canvas');for(const d of [...UNITS,...BOSSES]){c.width=216;c.height=150;portrait(d.id,c,{bust:true,still:true});THUMB[d.id]=c.toDataURL('image/png');}}
 // picture of a hero for HTML: model bust, or the emoji when there is no WebGL
 const pic=(d,cls='em')=>THUMB[d.id]?`<img class="${cls} pt" src="${THUMB[d.id]}" alt="" draggable="false">`:`<span class="${cls}">${d.e}</span>`;
 let infoHero=null,infoStar=1,dexStar=1; // hero turning in the info card
@@ -971,12 +1084,13 @@ const cellPoly=(x,y,s=.47,h=0)=>poly([[x-s,y-s],[x+s,y-s],[x+s,y+s],[x-s,y+s]].m
 function text(s,x,y,size,color,o={}){const k=uiK();ctx.font=`${o.w||400} ${Math.round(size*k)}px ${o.f||'Jua,"IBM Plex Sans KR",sans-serif'}`;ctx.textAlign=o.a||'center';ctx.textBaseline=o.b||'middle';if(o.s!==0){ctx.lineWidth=3.2*k;ctx.lineJoin='round';ctx.strokeStyle='rgba(43,32,54,.9)';ctx.strokeText(s,x,y);}ctx.fillStyle=color;ctx.fillText(s,x,y);}
 function drawStars(x,y,star,cw,alpha=1){const [px,py]=proj(x,y+.44,0);ctx.globalAlpha=alpha;text('★'.repeat(star),px,py,star===1?10:12,star===3?'#ffd84a':star===2?'#eef3ff':'#d9995a');ctx.globalAlpha=1;}
 function drawBars(u){
-  const [x,y]=unitPos(u),k=uiK(),[px,py]=proj(x,y,heroH(u.def.id,u.star)*(u.clone?.75:1)+.06),bw=Math.max(26,cellW(x,y)*.74),bx=px-bw/2,by=Math.max(17*k,py-7*k),h1=Math.max(4,5.5*k),h2=Math.max(2,2.6*k);
+  const [x,y]=unitPos(u),k=uiK(),[px,py]=proj(x,y,heroH(u.def.id,u.star)*(u.clone?.75:1)+.06),bw=Math.max(26,cellW(x,y)*(u.def.boss?2:.74)),bx=px-bw/2,by=Math.max(17*k,py-7*k),h1=Math.max(4,(u.def.boss?9:5.5)*k),h2=Math.max(2,(u.def.boss?4:2.6)*k);
   ctx.fillStyle='rgba(8,10,20,.88)';roundRect(bx-1.5,by-1.5,bw+3,h1+h2+4,2.5);ctx.fill();
   const tot=Math.max(u.maxHp,u.hp+u.shield),hw=bw*Math.max(0,u.hp)/tot;
   ctx.fillStyle=u.team==='A'?'#5fd693':'#f0665a';ctx.fillRect(bx,by,hw,h1);
   if(u.shield>0){ctx.fillStyle='#f4f4f4';ctx.fillRect(bx+hw,by,bw*u.shield/tot,h1);}
   if(isFinite(u.maxMana)){ctx.fillStyle='#62a8ff';ctx.fillRect(bx,by+h1+1,bw*Math.min(1,u.mana/u.maxMana),h2);}
+  if(u.def.boss)text(u.def.name,px,by-10*k,17,'#ffd9c9');
   if(!u.clone&&u.star>1)text('★'.repeat(u.star),px,by-6*k,10,u.star===3?'#ffd84a':'#eef3ff');
   if(u.stun>0){const a=performance.now()/260;for(let i=0;i<3;i++){const b=a+i*2.09;text('✦',px+Math.cos(b)*bw*.36,py+9*k+Math.sin(b)*4*k,11,'#ffe27a');}}
   // small marks beside the bar: frost, fire, and a golden shell while nothing can hurt the unit
@@ -1057,7 +1171,7 @@ function drawLoss(l,x,y,k,q){
 }
 function drawPortraits(now){
   if(!G3)return;const t=now/1000;
-  if(!$('dexModal').hidden){const c=$('dexCv');if(!c.hidden){if(dexSpin)dexYaw+=.012;let a=-1,k=-1;if(dexAct){const e=(now-dexAct.t0)/dexAct.dur;if(e>=1)dexAct=null;else if(dexAct.k==='atk')a=e;else k=e;}portrait(dexSel,c,{star:dexStar,yaw:dexYaw,t,atk:a,cast:k});}return;}
+  if(!$('dexModal').hidden){const c=$('dexCv');if(!c.hidden){if(dexSpin)dexYaw+=.012;let a=-1,k=-1;if(dexAct){const e=(now-dexAct.t0)/dexAct.dur;if(e>=1)dexAct=null;else if(dexAct.k==='atk')a=e;else k=e;}portrait(dexSel,c,{star:UNIT[dexSel].boss?1:dexStar,yaw:dexYaw,t,atk:a,cast:k});}return;}
   
 }
 let lastT=performance.now(),acc=0,slow=0,low=0;
