@@ -397,10 +397,10 @@ function fxBolt(b,u){if(b.visual)SND.play('bolt');const [x,y]=unitPos(u);fxPush(
 let players=[],human=null,round=0,phase='prep',pairs=[],myPair=null,battle=null,results=[],speed=1;
 const AI_NAMES=['파라오','드루이드','무녀','바이킹','오라클','도사','음유시인'],FACE={'당신':'wukong','파라오':'anubis','드루이드':'dagda','무녀':'gumiho','바이킹':'thor','오라클':'artemis','도사':'houyi','음유시인':'lugh'};
 const avatar=p=>`<img class="av" src="${artSrc(FACE[p.name],1,1)}" alt="" data-id="${FACE[p.name]}" onerror="artFail(this)">`;
-let playing=false,arena='greek',best=null,seenUnits={};
+let playing=false,live=false,arena='greek',best=null,seenUnits={};
 const store={get(k){try{return JSON.parse(localStorage.getItem(k));}catch(e){return null;}},set(k,v){try{v==null?localStorage.removeItem(k):localStorage.setItem(k,JSON.stringify(v));}catch(e){}}};
 function startGame(){
-  uidc=0;human=newPlayer('당신',false);players=[human,...AI_NAMES.map(n=>newPlayer(n,true))];
+  live=true;uidc=0;human=newPlayer('당신',false);players=[human,...AI_NAMES.map(n=>newPlayer(n,true))];
   round=0;battle=null;$('log').innerHTML='';$('endModal').hidden=true;
   startPrep();showDefaultInfo();
 }
@@ -416,7 +416,7 @@ function loadGame(){
     players=ps;for(const p of players){p.lastOpp=p.lastOpp>=0?players[p.lastOpp]:null;p.limbo=null;}
     human=players[0];round=d.round;uidc=d.uidc;pairs=d.pairs.map(([a,c,g])=>[players[a],players[c],g]);myPair=pairs.find(p=>p[0]===human);if(!myPair||!human.alive)return false;
     phase='prep';battle=null;$('endModal').hidden=true;$('log').textContent='';for(const m of d.log.matchAll(/<li[^>]*>(.*?)<\/li>/g)){const li=document.createElement('li');li.textContent=m[1].replace(/<[^>]*>/g,'');$('log').append(li);}
-    setArena();updateUI();showDefaultInfo();return true;
+    setArena();updateUI();showDefaultInfo();return live=true;
   }catch(e){return false;}
 }
 function setArena(){
@@ -707,7 +707,7 @@ const openHelp=()=>{SND.play('click');$('helpModal').hidden=false;$('btnHelpClos
 $('btnHelp').addEventListener('click',openHelp);$('btnTHelp').addEventListener('click',openHelp);
 $('btnHelpClose').addEventListener('click',()=>{$('helpModal').hidden=true;});
 function paintTools(){
-  $('btnDex').innerHTML=ico('book');$('btnHelp').innerHTML=ico('help');
+  $('btnExit').innerHTML=ico('home')+'나가기';$('btnDex').innerHTML=ico('book');$('btnHelp').innerHTML=ico('help');
   $('btnSound').innerHTML=ico(SND.on?'sound':'mute');$('btnSound').classList.toggle('off',!SND.on);$('btnSound').setAttribute('aria-pressed',SND.on);
   $('btnMusic').innerHTML=ico('music');$('btnMusic').classList.toggle('off',!SND.music);$('btnMusic').setAttribute('aria-pressed',SND.music);
 }
@@ -723,8 +723,12 @@ function showTitle(){
   $('title').style.backgroundImage='url(img/bg_greek.webp)';
   if(!$('cast').innerHTML)$('cast').innerHTML=[['thor',12,80,1,-1,'xt'],['anubis',87,84,1,-2.4,'xt'],['gumiho',32,84,2,-.6,''],['zeus',69,92,2,-3.1,''],['wukong',50,100,3,-1.7,'']].map(([id,x,h,z,d,c])=>artImg(id,3,0,`class="${c}" style="--x:${x}%;--h:${h}%;--z:${z};--d:${d}s"`)).join('');
   const b=store.get('gods.best'),sv=store.get('gods.save');$('best').textContent=b?`최고 기록 ${b.place}위 · ${b.round}라운드 · 통산 ${b.wins}승`:'';
-  $('btnResume').hidden=!sv;if(sv)$('btnResume').textContent=`이어하기 (${sv.round}라운드)`;
+  $('btnResume').hidden=!sv;if(sv)$('btnResume').textContent=`이어하기 (${sv.round}라운드)`;paintStart();
 }
+// the start button stays closed until the title art is in; with a saved game it says that it begins another one
+let ready=false;
+function paintStart(){const b=$('btnStart');b.disabled=!ready;b.textContent=!ready?'불러오는 중':$('btnResume').hidden?'게임 시작':'새 게임';}
+function exitToTitle(){SND.play('click');clearTimeout(cutT);$('cut').hidden=true;$('cut').innerHTML='';$('sheet').hidden=true;$('toast').classList.remove('show');showTitle();($('btnResume').hidden?$('btnStart'):$('btnResume')).focus({preventScroll:true});}
 let warmed=false;
 function warm(){ // fetch card art and backdrops quietly, so cards and maps never pop in
   if(warmed)return;warmed=true;const q=[...UNITS.map(u=>artSrc(u.id,1,1)),...ARENA_ORDER.map(k=>`img/bg_${k}.webp`),...UNITS.map(u=>artSrc(u.id,1))];
@@ -732,9 +736,8 @@ function warm(){ // fetch card art and backdrops quietly, so cards and maps neve
 }
 function leaveTitle(){warm();$('title').hidden=true;playing=true;shopKey='';resizeStage();}
 $('btnStart').addEventListener('click',()=>{SND.play('fight');for(const k in prevHud)delete prevHud[k];leaveTitle();startGame();});
-$('btnResume').addEventListener('click',()=>{for(const k in prevHud)delete prevHud[k];SND.play('fight');leaveTitle();if(!loadGame()){store.set('gods.save',null);startGame();toast('저장된 게임을 불러올 수 없어 새로 시작합니다.');}});
-$('btnHome').addEventListener('click',()=>{SND.play('click');showTitle();});
-$('btnEndHome').addEventListener('click',()=>{SND.play('click');showTitle();});
+$('btnResume').addEventListener('click',()=>{for(const k in prevHud)delete prevHud[k];SND.play('fight');leaveTitle();if(live&&phase!=='over'){SND.fight(phase==='battle');updateUI();return;}if(!loadGame()){store.set('gods.save',null);startGame();toast('저장된 게임을 불러올 수 없어 새로 시작합니다.');}});
+for(const id of ['btnExit','btnHome','btnEndHome'])$(id).addEventListener('click',exitToTitle);
 let dexMode='art';
 let dexFilter='all';
 function renderDex(){
@@ -1013,12 +1016,12 @@ function watchSpeed(ms){
 function frame(now){
   watchSpeed(now-lastT);
   const dt=Math.max(0,Math.min(0.1,(now-lastT)/1000));lastT=now;
-  if(battle&&phase==='battle'){
+  if(playing&&battle&&phase==='battle'){ // a battle waits while the title is open
     if(!battle.over){acc+=dt*speed;while(acc>=STEP&&!battle.over){stepBattle(battle,STEP);acc-=STEP;}}
     else{battle.endT+=dt;if(battle.endT>0.6&&!battle.resolved){battle.resolved=true;finishBattle();}}
-  }else if(battle&&battle.over)battle.endT+=dt;
-  if(battle){const k=dt*(phase==='battle'?speed:1);for(const f of battle.fx)f.t+=k;battle.fx=battle.fx.filter(f=>f.t<f.dur);}
-  if(phase==='battle'&&(dmgT+=dt)>.4){dmgT=0;renderDamage();}
+  }else if(playing&&battle&&battle.over)battle.endT+=dt;
+  if(playing&&battle){const k=dt*(phase==='battle'?speed:1);for(const f of battle.fx)f.t+=k;battle.fx=battle.fx.filter(f=>f.t<f.dur);}
+  if(playing&&phase==='battle'&&(dmgT+=dt)>.4){dmgT=0;renderDamage();}
   if(!calm&&!low)drawAmbient(ambCv,arena,dt,now/1000);else if(ambCv.width>1)ambCv.width=1;
   if(!playing){if(G3&&!$('dexModal').hidden){drawPortraits(now);}requestAnimationFrame(frame);return;}
   if(battle&&phase==='battle'&&battle.t>=DUSK_T&&!battle.dusk){battle.dusk=true;SND.play('dusk');toast('신들의 황혼! 모든 피해 2배');}
@@ -1035,7 +1038,7 @@ new ResizeObserver(()=>{if(stage.clientWidth&&Math.abs(stage.clientWidth-GLW)>1)
 document.fonts&&document.fonts.load('20px Jua','신들의 장기판').catch(()=>{});
 human=newPlayer('당신',false);players=[human];showSky('greek');showTitle();
 { // the start button opens once the title art is in, or after four seconds
-  const go=()=>{const b=$('btnStart');b.disabled=false;b.textContent='게임 시작';};
+  const go=()=>{ready=true;paintStart();};
   Promise.race([Promise.all([...$('cast').querySelectorAll('img')].map(i=>i.complete?0:new Promise(r=>{i.addEventListener('load',r);i.addEventListener('error',r);}))),new Promise(r=>setTimeout(r,4000))]).then(go);
 }
 requestAnimationFrame(frame);

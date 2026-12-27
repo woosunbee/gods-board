@@ -24,6 +24,7 @@ h1,h2,h3{font-family:var(--head);font-weight:400;line-height:1.15;margin:0}
 /* top bar */
 .top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 14px}
 .brand{background:none;border:0;padding:0;font-family:var(--head);font-size:27px;color:#fff;line-height:1;-webkit-text-stroke:6px var(--ink);paint-order:stroke fill}
+.top .brand,.top .stats{margin-right:auto}
 .stats{display:flex;flex-wrap:wrap;gap:7px}
 .stat{display:flex;align-items:center;gap:6px;background:var(--paper);border:var(--line);border-radius:99px;box-shadow:var(--drop);padding:3px 13px 3px 9px;font-variant-numeric:tabular-nums}
 .stat .ico{font-size:17px}.stat .lab{font-size:13px;color:var(--soft)}
@@ -255,6 +256,7 @@ h1,h2,h3{font-family:var(--head);font-weight:400;line-height:1.15;margin:0}
 #toast.show{opacity:1;transform:translate(-50%,0)}
 
 @media (max-width:1090px){
+  .top .stats{order:3;width:100%;margin-right:0}
   .main{grid-template-columns:minmax(0,1fr) minmax(0,262px)}
   .traits{grid-column:1/-1;order:3}
   #traitList{display:grid;grid-template-columns:repeat(auto-fill,minmax(178px,1fr));gap:2px 10px}
@@ -267,8 +269,9 @@ h1,h2,h3{font-family:var(--head);font-weight:400;line-height:1.15;margin:0}
   #cut .crew{height:27vh}#cut .crew img{margin-inline:-9vw}#cut .tx em{padding-inline:16px}.card .cl{bottom:24px;font-size:11px;line-height:16px}
   body{padding-inline:10px}
   .wrap{gap:7px}
-  .brand{font-size:21px;-webkit-text-stroke-width:5px}
-  .top{gap:7px}.stats{order:3;width:100%;display:grid;grid-template-columns:auto auto auto 1fr;gap:5px}
+  .brand{display:none}
+  .top .exit{margin-right:auto;padding:0 12px}
+  .top{gap:7px}.top .stats{margin-right:0}.stats{order:3;width:100%;display:grid;grid-template-columns:auto auto auto 1fr;gap:5px}
   .stat{padding:2px 8px 2px 6px;gap:4px;justify-content:center}.stat .lab{display:none}.stat b{font-size:18px}.xpbar{flex:1;width:auto}
   .tools{gap:5px}.tb{min-width:40px;height:40px;padding:0 8px}
   .vsbar .opp{line-height:1.2}.vsbar .opp small{display:block}.vsbar{min-height:34px}.av{width:32px;height:32px}.vsbar .opp,.arena{font-size:15px}
