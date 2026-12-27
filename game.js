@@ -216,6 +216,11 @@ function buy(p,idx){
   }else p.bench[free]=mkInst(id);
   p.gold-=d.cost;p.shop[idx]=null;combine(p);p.limbo=null;return true;
 }
+// the same heroes side by side, higher stars first; groups keep the order they came in, and no gaps are left between them
+function sortBench(p){
+  const l=p.bench.filter(Boolean),at={};l.forEach((it,i)=>{if(at[it.id]==null)at[it.id]=i;});
+  l.sort((a,c)=>at[a.id]-at[c.id]||c.star-a.star);for(let i=0;i<BENCH;i++)p.bench[i]=l[i]||null;
+}
 function sell(p,s){const it=getSlot(p,s);if(!it)return;p.gold+=sellValue(it);setSlot(p,s,null);}
 function freeCell(p,range){
   const order=[3,2,4,1,5,0,6];const rows=range===1?[4,5,6,7]:[7,6,5,4];
@@ -520,7 +525,9 @@ const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',
 
 const prevHud={};
 function setNum(id,v){const e=$(id);if(prevHud[id]!==v){e.textContent=v;if(prevHud[id]!=null){const p=e.parentElement;p.classList.remove('bump');void p.offsetWidth;p.classList.add('bump');}prevHud[id]=v;}}
+let autoSort=store.get('gods.sort')!==false;
 function updateUI(){
+  if(autoSort&&!drag)sortBench(human);
   if(prevHud.sHp!=null&&human.hp<prevHud.sHp){const p=$('sHp').parentElement;p.classList.remove('hurt');void p.offsetWidth;p.classList.add('hurt');}
   setNum('sRound',round);setNum('sHp',human.hp);setNum('sGold',human.gold);
   if(prevHud.sLv!=null&&human.level>prevHud.sLv&&playing){SND.play('level');toast(`레벨 ${human.level} · ${human.level}명 출전 가능`);}setNum('sLv',human.level);
@@ -531,7 +538,7 @@ function updateUI(){
   const f=$('btnFight');
   f.textContent=prep?'전투 시작':phase==='battle'?'전투 중':phase==='result'?'다음 라운드':'게임 종료';
   f.disabled=phase==='battle'||phase==='over';
-  renderDeploy(prep);renderLock();
+  renderDeploy(prep);renderLock();renderSort();
   const opp=myPair?myPair[1]:null;
   $('vsText').innerHTML=opp?`${avatar(opp)}<span>${esc(opp.name)} <small>${myPair[2]?'유령 복제 · ':''}${prep?'다음 상대':phase==='battle'?'전투 중':'전투 종료'}</small></span>`:'';
   $('dmgPanel').hidden=prep;if(!prep)renderDamage();
@@ -566,6 +573,10 @@ function renderDamage(){
   $('dmg').innerHTML=l.map(o=>`<div class="dm">${face(o.id,o.star).replace(/<u>.*?<\/u>/,'')}<div class="db"><i style="width:${o.v/mx*100}%"></i></div>${Math.round(o.v).toLocaleString()}</div>`).join('');
 }
 let shopKey='';
+function renderSort(){
+  const b=$('btnSort');if(b.dataset.on===String(autoSort))return;b.dataset.on=autoSort;b.classList.toggle('on',autoSort);b.setAttribute('aria-pressed',autoSort);
+  b.innerHTML=`${ico('sort')}<span>정렬 ${autoSort?'켬':'끔'}</span>`;b.setAttribute('aria-label','벤치 자동 정렬');b.title=autoSort?'벤치에서 같은 영웅끼리 옆에 모읍니다 (A키로 끄기)':'벤치의 영웅이 놓은 자리에 그대로 있습니다 (A키로 켜기)';
+}
 function renderShop(){
   const el=$('cards'),count={};for(const s of slotsOf(human))if(s.inst.star===1)count[s.inst.id]=(count[s.inst.id]||0)+1;
   const owned=new Set(slotsOf(human).map(s=>s.inst.id));
@@ -708,7 +719,7 @@ cv.addEventListener('pointermove',e=>{
 cv.addEventListener('pointerup',e=>{
   if(small()&&infoHero&&tapT&&e.button===0&&Math.hypot(e.clientX-tapT[0],e.clientY-tapT[1])<=5)openSheet(); // on a phone the info panel is below the fold
   if(!drag)return;const d=drag;[d.px,d.py]=canvasPt(e);const dropTo=slotAtCell(dragPos());drag=null;$('shop').classList.remove('selling');
-  if(!d.moved)return;
+  if(!d.moved)return;d.from=slotsOf(human).find(s=>s.inst===d.inst);if(!d.from){updateUI();return;} // the bench may have moved under the finger
   if(overShop(e)){sell(human,d.from);SND.play('sell');updateUI();return;}
   const to=dropTo;if(!to)return;
   if(to.where==='board'&&to.y<HALF){deny('아래쪽 4줄에만 배치할 수 있습니다.');return;}
@@ -725,6 +736,7 @@ cv.addEventListener('contextmenu',e=>{
 $('btnXp').addEventListener('click',()=>{if(phase==='prep'&&buyXP(human)){SND.play('xp');updateUI();}});
 $('btnRoll').addEventListener('click',()=>{if(phase==='prep'&&reroll(human)){SND.play('roll');updateUI();}});
 $('btnLock').addEventListener('click',()=>{if(phase==='over')return;human.lock=!human.lock;SND.play('click');toast(human.lock?'상점 잠금 · 다음 라운드에도 이 카드를 유지합니다':'상점 잠금 해제');updateUI();});
+$('btnSort').addEventListener('click',()=>{autoSort=!autoSort;store.set('gods.sort',autoSort);SND.play('click');toast(autoSort?'벤치 정렬 켬 · 같은 영웅끼리 옆에 모읍니다':'벤치 정렬 끔 · 놓은 자리에 그대로 둡니다');updateUI();});
 $('btnFight').addEventListener('click',()=>{if(phase==='prep')startBattle();else if(phase==='result')startPrep();});
 function setSpeed(v){speed=v;$('btnSpeed').textContent=v+'×';store.set('gods.speed',v);}
 $('btnSpeed').addEventListener('click',()=>{SND.play('click');setSpeed(speed%3+1);});
@@ -801,6 +813,7 @@ document.addEventListener('keydown',e=>{
   if(e.key==='d'||e.key==='D'||e.key==='ㅇ'){$('btnRoll').click();}
   else if(e.key==='f'||e.key==='F'||e.key==='ㄹ'){$('btnXp').click();}
   else if(e.key==='s'||e.key==='S'||e.key==='ㄴ'){$('btnLock').click();}
+  else if(e.key==='a'||e.key==='A'||e.key==='ㅁ'){$('btnSort').click();}
   else if(e.key===' '&&e.target.tagName!=='BUTTON'){e.preventDefault();$('btnFight').click();}
 });
 

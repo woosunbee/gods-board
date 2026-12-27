@@ -127,6 +127,7 @@ h1,h2,h3{font-family:var(--head);font-weight:400;line-height:1.15;margin:0}
 .go{display:flex;flex-direction:column;gap:7px}
 .btn.lock{flex:none;flex-direction:row;gap:6px;font-size:16px}.btn.lock .ico{font-size:19px}
 .btn.lock.on{background:var(--gold);color:var(--ink)}
+.two{display:flex;gap:6px}.two .btn.lock{flex:1;flex-direction:column;gap:1px;padding:4px 0;font-size:13px;letter-spacing:-.04em}.btn.sort.on{background:var(--teal);color:#fff}.btn.sort.on:hover{background:#1d9689}.btn.sort:not(.on){color:var(--soft)}
 .shop.locked{background:#6d4a1e}.shop.locked .card:not(.empty){border-color:#ffd75e;box-shadow:0 0 0 2px var(--ink),0 4px 0 2px var(--ink)}
 .primary{flex:1;background:var(--red);color:#fff;border:var(--line);border-radius:14px;box-shadow:inset 0 -5px 0 var(--red2),var(--drop);padding:8px 14px 11px;font-family:var(--head);font-size:21px;line-height:1.1;min-height:48px}
 .primary:hover:not(:disabled){background:#ea5238}
@@ -294,8 +295,8 @@ h1,h2,h3{font-family:var(--head);font-weight:400;line-height:1.15;margin:0}
   .stat{padding:2px 8px 2px 6px;gap:4px;justify-content:center}.stat .lab{display:none}.stat b{font-size:18px}.xpbar{flex:1;width:auto}
   .tools{gap:5px}.tb{min-width:40px;height:40px;padding:0 8px}
   .vsbar .opp{line-height:1.2}.vsbar .opp small{display:block}.vsbar{min-height:34px}.av{width:32px;height:32px}.vsbar .opp,.arena{font-size:15px}
-  .shop{grid-template-columns:1fr 1fr 50px 1.2fr;padding:7px;gap:7px}
-  .shopbtns,.go{display:contents}.shopbtns .btn,.go>*{order:2}.go .btn.lock{padding:4px 0;flex-direction:column;gap:1px;font-size:13px}
+  .shop{grid-template-columns:1fr 1fr 46px 46px 1.15fr;padding:7px;gap:7px}
+  .shopbtns,.go,.two{display:contents}.shopbtns .btn,.go>*,.two>*{order:2}.shopbtns .btn{padding-inline:2px;font-size:14px}.go .btn.lock{padding:4px 0;flex-direction:column;gap:1px;font-size:13px}
   .go .primary{font-size:17px;padding:8px 2px 11px}.kb{display:none}.card.own .cn::before{content:none}.card.own .cn{box-shadow:inset 0 3px 0 #fff}
   .clock{min-width:0;padding:3px 9px 5px;border-radius:12px}.clock span{font-size:14px}.clock b{font-size:20px}.clock em{display:none}.clock div{height:7px;border-width:1.5px}
   .deploy{padding:3px 9px 5px;border-radius:12px}.deploy em{display:none}.deploy b{font-size:20px;margin-left:0}.deploy i{font-size:16px}.pips{gap:2px}.pips s{width:8px;height:7px;border-width:1.5px;border-radius:3px}
