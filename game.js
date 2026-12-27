@@ -463,13 +463,14 @@ function finishBattle(){
   for(const [pr,b] of results){
     const [h,a,ghost]=pr;
     h.gold+=b.coins.A;if(!ghost)a.gold+=b.coins.B;
-    let txt,dmg=0;
+    let txt,dmg=0;const hp0=h.hp;
     if(b.winner==='A'){dmg=base+surv(b,'A');if(!ghost)a.hp-=dmg;h.gold+=1;txt=`<b class="w">${h.name}</b> 승 · ${a.name}${ghost?'(유령)':''} −${ghost?0:dmg}`;}
     else if(b.winner==='B'){dmg=base+surv(b,'B');h.hp-=dmg;if(!ghost)a.gold+=1;txt=`<b class="l">${h.name}</b> 패 −${dmg} · ${a.name}${ghost?'(유령)':''} 승`;}
     else{h.hp-=base;if(!ghost)a.hp-=base;txt=`${h.name} · ${a.name} 무승부 (각 −${base})`;dmg=base;}
     if(b===battle){
       b.banner=b.winner==='A'?{t:'승리',c:'#6cc796',s:`${a.name}${ghost?' 유령':''}에게 ${ghost?0:dmg} 피해`}:
                b.winner==='B'?{t:'패배',c:'#e06a5f',s:`체력 −${dmg}`}:{t:'무승부',c:'#cfd6e6',s:`${b.t>=TIME_LIMIT?'시간 초과 · ':''}체력 −${base}`};
+      b.banner.at=b.endT;if(h.hp<hp0)b.banner.loss={d:hp0-h.hp,from:hp0,to:Math.max(0,h.hp),late:!b.winner&&b.t>=TIME_LIMIT};
     }
     const li=document.createElement('li');li.innerHTML=`R${round} ${txt}`;if(h===human||(a===human&&!ghost))li.className='me';logEl.prepend(li);
   }
@@ -520,6 +521,7 @@ const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',
 const prevHud={};
 function setNum(id,v){const e=$(id);if(prevHud[id]!==v){e.textContent=v;if(prevHud[id]!=null){const p=e.parentElement;p.classList.remove('bump');void p.offsetWidth;p.classList.add('bump');}prevHud[id]=v;}}
 function updateUI(){
+  if(prevHud.sHp!=null&&human.hp<prevHud.sHp){const p=$('sHp').parentElement;p.classList.remove('hurt');void p.offsetWidth;p.classList.add('hurt');}
   setNum('sRound',round);setNum('sHp',human.hp);setNum('sGold',human.gold);
   if(prevHud.sLv!=null&&human.level>prevHud.sLv&&playing){SND.play('level');toast(`레벨 ${human.level} · ${human.level}명 출전 가능`);}setNum('sLv',human.level);
   const need=XP_NEED[human.level];$('sXp').style.width=need?(human.xp/need*100)+'%':'100%';$('sXpT').textContent=need?`${human.xp}/${need}`:'최대';
@@ -1008,12 +1010,12 @@ function draw(){
     if(!battle.over||!battle.banner)for(const u of alive)drawBars(u);
     drawFx(battle);
     if(battle.over&&battle.banner){const [,y0]=proj(3,1.2);
-      const e=calm?1:Math.min(1,battle.endT/.35),pop=e<1?1.25*Math.sin(e*2.1):1,w=Math.min(GLW*.94,470*k),win=battle.winner==='A',col=win?'#f7b92e':battle.winner?'#5d6b8c':'#8a7a66';
+      const q=calm?9:battle.endT-battle.banner.at,pop=backOut(q/.35),w=Math.min(GLW*.94,470*k),win=battle.winner==='A',col=win?'#f7b92e':battle.winner?'#5d6b8c':'#8a7a66';
       ctx.save();ctx.translate(GLW/2,y0);ctx.scale(pop,pop);ctx.lineJoin='round';ctx.lineWidth=4*k;ctx.strokeStyle='#2b2036';
       for(const s of [-1,1]){ctx.fillStyle=win?'#d98e12':'#434f6b';ctx.beginPath();ctx.moveTo(s*w*.36,-22*k);ctx.lineTo(s*w*.5,-22*k);ctx.lineTo(s*w*.455,11*k);ctx.lineTo(s*w*.5,44*k);ctx.lineTo(s*w*.36,44*k);ctx.closePath();ctx.fill();ctx.stroke();}
       ctx.fillStyle=col;ctx.beginPath();ctx.moveTo(-w*.41,-44*k);ctx.quadraticCurveTo(0,-54*k,w*.41,-44*k);ctx.lineTo(w*.41,30*k);ctx.quadraticCurveTo(0,20*k,-w*.41,30*k);ctx.closePath();ctx.fill();ctx.stroke();
-      ctx.lineWidth=10*k;ctx.font=`400 ${Math.round(46*k)}px Jua,sans-serif`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.strokeText(battle.banner.t,0,-19*k);ctx.fillStyle='#fff';ctx.fillText(battle.banner.t,0,-19*k);
-      ctx.fillStyle='#fff6e4';roundRect(-w*.33,20*k,w*.66,31*k,15*k);ctx.lineWidth=3*k;ctx.fill();ctx.stroke();text(battle.banner.s,0,36*k,16,'#2b2036',{s:0});ctx.restore();}
+      ctx.lineWidth=10*k;ctx.font=`400 ${Math.round(46*k)}px Jua,sans-serif`;ctx.textAlign='center';ctx.textBaseline='middle';const ty=(battle.banner.loss?-9:-19)*k;ctx.strokeText(battle.banner.t,0,ty);ctx.fillStyle='#fff';ctx.fillText(battle.banner.t,0,ty);
+      ctx.fillStyle='#fff6e4';roundRect(-w*.33,20*k,w*.66,31*k,15*k);ctx.lineWidth=3*k;if(!battle.banner.loss){ctx.fill();ctx.stroke();text(battle.banner.s,0,36*k,16,'#2b2036',{s:0});}ctx.restore();if(battle.banner.loss)drawLoss(battle.banner.loss,GLW/2,y0,k,q-.25);}
   }else{
     const opp=myPair&&myPair[1];
     if(drag&&drag.moved){for(let y=HALF;y<ROWS;y++)for(let x=0;x<COLS;x++){cellPoly(x,y);ctx.strokeStyle='rgba(240,207,122,.28)';ctx.lineWidth=1;ctx.stroke();}
@@ -1023,6 +1025,19 @@ function draw(){
   }
   human.bench.forEach((it,i)=>{if(it&&!(drag&&drag.moved&&drag.inst===it))drawStars(benchX(i),BENCH_ROW-.03,it.star);});
   drawStarUp();
+}
+const backOut=x=>{x=Math.max(0,Math.min(1,x))-1;return 1+2.7*x*x*x+1.7*x*x;};
+const HEART=new Path2D(ICON.heart.match(/d="([^"]+)"/)[1]);
+// health the player just lost: a big red number under the ribbon, then the health bar runs down to what is left
+function drawLoss(l,x,y,k,q){
+  if(q<=0)return;const pop=backOut(q/.3),run=1-Math.pow(1-Math.max(0,Math.min(1,(q-.35)/.6)),3),hp=l.from+(l.to-l.from)*run,s=`−${l.d}`;
+  ctx.save();ctx.translate(x,y+88*k);ctx.save();ctx.scale(pop,pop);ctx.lineJoin='round';ctx.textAlign='left';ctx.textBaseline='middle';
+  ctx.font=`400 ${Math.round(92*k)}px Jua,sans-serif`;const tw=ctx.measureText(s).width,hs=66*k,x0=-(tw+hs+10*k)/2;
+  ctx.save();ctx.translate(x0,-hs*.54);ctx.scale(hs/24,hs/24);ctx.strokeStyle='#2b2036';ctx.lineWidth=14*k/(hs/24);ctx.stroke(HEART);ctx.strokeStyle='#fff';ctx.lineWidth=6*k/(hs/24);ctx.stroke(HEART);ctx.fillStyle='#e23a24';ctx.fill(HEART);ctx.restore();
+  const tx=x0+hs+10*k;ctx.strokeStyle='#2b2036';ctx.lineWidth=20*k;ctx.strokeText(s,tx,4*k);ctx.strokeStyle='#fff';ctx.lineWidth=10*k;ctx.strokeText(s,tx,4*k);ctx.fillStyle='#e23a24';ctx.fillText(s,tx,4*k);ctx.restore();
+  const w=270*k,h=30*k,top=58*k,r=h/2;ctx.globalAlpha=Math.min(1,q/.2);ctx.lineWidth=4*k;ctx.strokeStyle='#2b2036';ctx.fillStyle='#fff6e4';roundRect(-w/2,top,w,h,r);ctx.fill();
+  ctx.save();ctx.clip();const at=v=>w*v/START_HP;ctx.fillStyle='#f3a093';ctx.fillRect(-w/2,top,at(l.from),h);ctx.fillStyle='#e23a24';ctx.fillRect(-w/2,top,at(hp),h);ctx.restore();ctx.stroke();
+  text(`${l.late?'시간 초과 · ':''}체력 ${l.from} → ${l.to}`,0,top+h/2+1*k,19,'#fff',{s:5});ctx.restore();
 }
 function drawPortraits(now){
   if(!G3)return;const t=now/1000;
