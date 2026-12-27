@@ -503,7 +503,10 @@ function endGame(win){
 const $=id=>document.getElementById(id);
 const cv=$('cv'),ctx=cv.getContext('2d');
 let toastT=0,dmgT=0;
-function toast(msg){const t=$('toast');t.textContent=msg;t.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('show'),1700);}
+// during a battle the shop is idle, so messages sit over it and never cover the fight
+function toast(msg){const t=$('toast');t.textContent=msg;let top='';
+  if(phase==='battle'&&playing){const r=$('shop').getBoundingClientRect(),h=t.offsetHeight;top=Math.min(r.top+(r.height-h)/2,innerHeight-h-12)+'px';}t.style.top=top;
+  t.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('show'),1700);}
 function deny(msg){toast(msg);SND.play('deny');}
 let cutT=0;
 function awaken(id){ // a hero reaching 3 stars gets a full-width cut-in
