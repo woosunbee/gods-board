@@ -23,7 +23,7 @@ const TRAITS={
   ranger:{name:'사수',kind:'class',title:'속사',vals:[30,55,150],desc:v=>`공격 속도 +${v}%`},
   mage:{name:'술사',kind:'class',title:'비전',vals:[35,60,250],desc:v=>`스킬 위력 +${v}%`},
 };
-// heroes needed for each step; the last one is the whole set (4 heroes per origin, 5 per class)
+// heroes needed for each step; the last one completes the set (any 4 of the 6 heroes of an origin, any 5 of a class)
 const stepsOf=k=>TRAITS[k].kind==='origin'?[2,3,4]:[2,3,5];
 const tierOf=(n,k)=>stepsOf(k).filter(v=>n>=v).length;
 
@@ -46,8 +46,8 @@ const UNITS=[
  {id:'minotaur',name:'미노타우로스',e:'🐂',o:'greek',c:'guard',cost:1,hp:700,atk:45,as:0.6,range:1,mana:60,
   lore:'크레타 미궁에 갇힌 황소 머리의 괴물',sk:'황소 돌진',sd:'대상에게 {0} 피해를 주고 1.5초 기절시킵니다.',vals:[150],
   fn(u,b,v){const t=curTarget(b,u);if(!t)return;fxBeam(b,u,t,'#e8c25a',3);hit(b,u,t,v[0]);stun(b,t,1.5);}},
- {id:'sphinx',name:'스핑크스',e:'🗿',o:'egypt',c:'guard',cost:1,hp:650,atk:40,as:0.6,range:1,mana:50,
-  lore:'수수께끼로 길을 막는 사자 몸의 수호자',sk:'수수께끼의 장막',sd:'자신에게 {0}의 보호막을 씌웁니다.',vals:[220],
+ {id:'sphinx',name:'스핑크스',e:'🗿',o:'egypt',c:'guard',cost:1,hp:620,atk:40,as:0.6,range:1,mana:50,
+  lore:'수수께끼로 길을 막는 사자 몸의 수호자',sk:'수수께끼의 장막',sd:'자신에게 {0}의 보호막을 씌웁니다.',vals:[160],
   fn(u,b,v){addShield(b,u,v[0]);}},
  {id:'valkyrie',name:'발키리',e:'⚔️',o:'norse',c:'fighter',cost:1,hp:600,atk:55,as:0.7,range:1,mana:50,
   lore:'쓰러진 전사의 영혼을 발할라로 이끄는 여전사',sk:'영혼 인도',sd:'대상에게 {0} 피해를 주고 자신은 {1} 회복합니다.',vals:[160,60],
@@ -58,6 +58,9 @@ const UNITS=[
  {id:'banshee',name:'밴시',e:'👻',o:'celt',c:'mage',cost:1,hp:540,atk:38,as:0.65,range:3,mana:50,
   lore:'누군가의 죽음을 앞두고 우는 요정',sk:'죽음의 통곡',sd:'자신 주변 3칸 안의 모든 적에게 {0} 피해를 줍니다.',vals:[140],
   fn(u,b,v){fxRing(b,u.x,u.y,3,'#b8f0c8');for(const e of foesOf(b,u))if(cheb(u,e)<=3)hit(b,u,e,v[0]);}},
+ {id:'dokkaebi',name:'도깨비',e:'👹',o:'east',c:'fighter',cost:1,hp:620,atk:52,as:0.7,range:1,mana:50,
+  lore:'씨름과 메밀묵을 좋아하는 장난꾸러기 요괴',sk:'금 나와라 뚝딱',sd:'대상에게 {0} 피해를 줍니다. 30% 확률로 1골드가 나옵니다(전투마다 한 번).',vals:[190],
+  fn(u,b,v){const t=curTarget(b,u);if(!t)return;fxBeam(b,u,t,'#ffd84a',4);fxRing(b,t.x,t.y,0,'#ffd84a');hit(b,u,t,v[0]);if(!u.coined&&!u.clone&&Math.random()<.3){u.coined=true;b.coins[u.team]++;fxText(b,u,'+1G','#ffd84a');}}},
 
  {id:'haetae',name:'해태',e:'🦁',o:'east',c:'guard',cost:2,hp:800,atk:50,as:0.6,range:1,mana:70,
   lore:'옳고 그름을 가려 불의를 들이받는 신수',sk:'해태의 수호',sd:'자신과 체력 비율이 가장 낮은 아군에게 {0}의 보호막을 씌웁니다.',vals:[220],
@@ -71,9 +74,15 @@ const UNITS=[
  {id:'leprechaun',name:'레프러콘',e:'🍀',o:'celt',c:'ranger',cost:2,hp:500,atk:48,as:0.75,range:4,mana:50,
   lore:'무지개 끝에 금 단지를 숨긴 요정 구두장이',sk:'황금 동전',sd:'무작위 적 3명에게 {0} 피해. 이 스킬로 적을 쓰러뜨리면 1골드를 얻습니다.',vals:[120],
   fn(u,b,v){for(const t of shuffle(foesOf(b,u)).slice(0,3)){fxBeam(b,u,t,'#ffd84a',3);hit(b,u,t,v[0],{coin:true});}}},
- {id:'loki',name:'로키',e:'🐍',o:'norse',c:'mage',cost:2,hp:520,atk:45,as:0.65,range:3,mana:70,
-  lore:'변신과 속임수의 신',sk:'기만술',sd:'공격력이 가장 높은 적에게 {0} 피해를 주고 2초 기절시킵니다.',vals:[180],
+ {id:'loki',name:'로키',e:'🐍',o:'norse',c:'mage',cost:2,hp:620,atk:50,as:0.65,range:3,mana:55,
+  lore:'변신과 속임수의 신',sk:'기만술',sd:'공격력이 가장 높은 적에게 {0} 피해를 주고 2초 기절시킵니다.',vals:[250],
   fn(u,b,v){const t=pick(foesOf(b,u),e=>e.atk);if(!t)return;fxBeam(b,u,t,'#9be07a',4);hit(b,u,t,v[0]);stun(b,t,2);}},
+ {id:'skadi',name:'스카디',e:'❄️',o:'norse',c:'ranger',cost:2,hp:520,atk:52,as:0.75,range:4,mana:60,
+  lore:'설산을 누비는 겨울과 사냥의 여신',sk:'혹한의 화살',sd:'대상에게 {0} 피해를 주고, 대상과 그 주변 1칸 적의 공격·이동 속도를 3초 동안 40% 늦춥니다.',vals:[210],
+  fn(u,b,v){const t=curTarget(b,u);if(!t)return;fxBeam(b,u,t,'#aee8ff',4);fxRing(b,t.x,t.y,1,'#aee8ff');for(const e of foesOf(b,u))if(cheb(t,e)<=1)chill(b,e,3);hit(b,u,t,v[0]);}},
+ {id:'sobek',name:'소베크',e:'🐊',o:'egypt',c:'guard',cost:2,hp:750,atk:52,as:0.6,range:1,mana:60,
+  lore:'나일강을 다스리는 악어 머리의 신',sk:'나일의 턱',sd:'대상을 물어 {0} 피해를 주고, 실제로 준 피해의 60%를 회복합니다.',vals:[200],
+  fn(u,b,v){const t=curTarget(b,u);if(!t)return;fxBeam(b,u,t,'#7fe0c0',5);const left=t.hp+t.shield;heal(b,u,Math.min(left,hit(b,u,t,v[0]))*.6);}},
 
  {id:'jotun',name:'서리 거인',e:'🧊',o:'norse',c:'guard',cost:3,hp:950,atk:60,as:0.55,range:1,mana:80,
   lore:'신들과 끝없이 다투는 요툰헤임의 거인',sk:'서리 폭풍',sd:'주변 1칸의 모든 적에게 {0} 피해를 주고 1초 기절시킵니다.',vals:[200],
@@ -81,12 +90,18 @@ const UNITS=[
  {id:'heracles',name:'헤라클레스',e:'💪',o:'greek',c:'fighter',cost:3,hp:850,atk:75,as:0.7,range:1,mana:60,
   lore:'열두 과업을 해낸 제우스의 아들',sk:'대지 강타',sd:'대상과 그 주변 1칸의 적에게 공격력의 250% 피해를 줍니다.',vals:[],
   fn(u,b,v){const t=curTarget(b,u);if(!t)return;fxRing(b,t.x,t.y,1,'#e8c25a');for(const e of foesOf(b,u))if(cheb(t,e)<=1)hit(b,u,e,u.atk*2.5);}},
- {id:'horus',name:'호루스',e:'🦅',o:'egypt',c:'ranger',cost:3,hp:600,atk:68,as:0.75,range:4,mana:70,
-  lore:'해와 달을 두 눈에 품은 매의 신',sk:'태양의 눈',sd:'대상과 그 주변 1칸의 적에게 {0} 피해를 줍니다.',vals:[280],
+ {id:'horus',name:'호루스',e:'🦅',o:'egypt',c:'ranger',cost:3,hp:570,atk:62,as:0.75,range:4,mana:70,
+  lore:'해와 달을 두 눈에 품은 매의 신',sk:'태양의 눈',sd:'대상과 그 주변 1칸의 적에게 {0} 피해를 줍니다.',vals:[250],
   fn(u,b,v){const t=curTarget(b,u);if(!t)return;fxBeam(b,u,t,'#ffb347',4);fxRing(b,t.x,t.y,1,'#ffb347');for(const e of foesOf(b,u))if(cheb(t,e)<=1)hit(b,u,e,v[0]);}},
- {id:'houyi',name:'후예',e:'🏹',o:'east',c:'ranger',cost:3,hp:600,atk:65,as:0.8,range:4,mana:80,
-  lore:'하늘의 태양 열 개 중 아홉을 쏘아 떨어뜨린 명궁',sk:'사일(射日)',sd:'무작위 적에게 화살 9발을 쏩니다. 한 발당 {0} 피해.',vals:[55],
+ {id:'houyi',name:'후예',e:'🏹',o:'east',c:'ranger',cost:3,hp:620,atk:65,as:0.8,range:4,mana:80,
+  lore:'하늘의 태양 열 개 중 아홉을 쏘아 떨어뜨린 명궁',sk:'사일(射日)',sd:'무작위 적에게 화살 9발을 쏩니다. 한 발당 {0} 피해.',vals:[62],
   fn(u,b,v){for(let i=0;i<9;i++){const fs=foesOf(b,u);if(!fs.length)break;const t=fs[Math.random()*fs.length|0];fxBeam(b,u,t,'#ff7a5a',2);hit(b,u,t,v[0]);}}},
+ {id:'medusa',name:'메두사',e:'🐍',o:'greek',c:'ranger',cost:3,hp:600,atk:64,as:0.75,range:4,mana:70,
+  lore:'눈이 마주친 자를 돌로 만드는 고르곤',sk:'석화의 눈',sd:'가장 가까운 적 2명에게 {0} 피해를 주고 1.5초 동안 돌로 굳힙니다.',vals:[190],
+  fn(u,b,v){for(const t of foesOf(b,u).sort((a,c)=>cheb(u,a)-cheb(u,c)).slice(0,2)){fxBeam(b,u,t,'#b8f080',4);hit(b,u,t,v[0]);if(t.alive){stun(b,t,1.5);fxText(b,t,'석화','#d8e0c8');}}}},
+ {id:'cuchulainn',name:'쿠훌린',e:'🔱',o:'celt',c:'fighter',cost:3,hp:820,atk:74,as:0.75,range:1,mana:60,
+  lore:'마창 게 볼그를 든 얼스터의 맹견',sk:'게 볼그',sd:'대상에게 {0} 피해를 줍니다. 자신이 잃은 체력만큼 강해져 최대 2배가 됩니다.',vals:[280],
+  fn(u,b,v){const t=curTarget(b,u);if(!t)return;fxBeam(b,u,t,'#ff6a5a',6);hit(b,u,t,v[0]*(2-u.hp/u.maxHp));}},
 
  {id:'dagda',name:'다그다',e:'🍲',o:'celt',c:'guard',cost:4,hp:1100,atk:70,as:0.6,range:1,mana:90,
   lore:'마르지 않는 솥을 가진 켈트의 아버지 신',sk:'풍요의 솥',sd:'모든 아군의 체력을 {0} 회복시킵니다.',vals:[260],
@@ -95,21 +110,37 @@ const UNITS=[
   lore:'망치 묠니르를 휘두르는 천둥의 신',sk:'묠니르',sd:'대상에게 {0} 피해를 주고 1.5초 기절. 가까운 적 2명에게 번개가 튀어 {1} 피해.',vals:[400,200],
   fn(u,b,v){const t=curTarget(b,u);if(!t)return;fxBeam(b,u,t,'#9fd4ff',5);hit(b,u,t,v[0]);stun(b,t,1.5);
     const os=foesOf(b,u).filter(e=>e!==t).sort((a,c)=>cheb(t,a)-cheb(t,c)).slice(0,2);for(const e of os){fxBeam(b,t,e,'#9fd4ff',3);hit(b,u,e,v[1]);}}},
- {id:'lugh',name:'루',e:'🌟',o:'celt',c:'ranger',cost:4,hp:720,atk:85,as:0.8,range:4,mana:80,
+ {id:'lugh',name:'루',e:'🌟',o:'celt',c:'ranger',cost:4,hp:690,atk:78,as:0.8,range:4,mana:80,
   lore:'빛의 창 브리우나크를 가진 만능의 신',sk:'브리우나크',sd:'체력이 가장 많은 적에게 {0} 피해를 줍니다.',vals:[600],
   fn(u,b,v){const t=pick(foesOf(b,u),e=>e.hp);if(!t)return;fxBeam(b,u,t,'#fff2a8',6);hit(b,u,t,v[0]);}},
- {id:'anubis',name:'아누비스',e:'🐺',o:'egypt',c:'mage',cost:4,hp:750,atk:60,as:0.7,range:3,mana:80,
-  lore:'죽은 자의 심장을 깃털과 저울에 다는 자칼 신',sk:'심판의 저울',sd:'체력 비율이 가장 낮은 적에게 {0} 피해. 그 적의 체력이 25% 이하면 즉시 처형합니다.',vals:[450],
+ {id:'anubis',name:'아누비스',e:'🐺',o:'egypt',c:'mage',cost:4,hp:850,atk:60,as:0.7,range:3,mana:55,
+  lore:'죽은 자의 심장을 깃털과 저울에 다는 자칼 신',sk:'심판의 저울',sd:'체력 비율이 가장 낮은 적에게 {0} 피해. 그 적의 체력이 25% 이하면 즉시 처형합니다.',vals:[650],
   fn(u,b,v){const t=pick(foesOf(b,u),e=>-e.hp/e.maxHp);if(!t)return;fxBeam(b,u,t,'#c9a0ff',4);
     if(t.hp/t.maxHp<=0.25){fxText(b,t,'처형','#c9a0ff');hit(b,u,t,t.hp+t.shield+1,{pure:true});}else hit(b,u,t,v[0]);}},
+ {id:'achilles',name:'아킬레우스',e:'🛡️',o:'greek',c:'fighter',cost:4,hp:920,atk:88,as:0.8,range:1,mana:70,
+  lore:'발꿈치 말고는 상처 입지 않는 트로이의 영웅',sk:'불사의 몸',sd:'2초 동안 피해를 받지 않고, 대상을 공격력의 150%로 세 번 연속 벱니다.',vals:[],
+  fn(u,b,v){const t=curTarget(b,u);if(!t)return;u.inv=2;fxText(b,u,'무적','#ffe48a');fxBeam(b,u,t,'#ffe48a',4);for(let i=0;i<3;i++)hit(b,u,t,u.atk*1.5);}},
+ {id:'yongwang',name:'용왕',e:'🐉',o:'east',c:'guard',cost:4,hp:1100,atk:68,as:0.6,range:1,mana:80,
+  lore:'바닷속 용궁에서 비와 파도를 부리는 왕',sk:'해일',sd:'주변 2칸의 모든 적에게 {0} 피해를 주고 뒤로 밀어내며 1초 기절시킵니다.',vals:[240],
+  fn(u,b,v){fxRing(b,u.x,u.y,2,'#6fd0ff');for(const e of foesOf(b,u))if(cheb(u,e)<=2){hit(b,u,e,v[0]);if(e.alive){push(b,u,e);stun(b,e,1);}}}},
 
  {id:'wukong',name:'손오공',e:'🐒',o:'east',c:'fighter',cost:5,hp:1200,atk:100,as:0.85,range:1,mana:80,
   lore:'여의봉을 든 제천대성',sk:'분신술',sd:'주변 1칸의 적에게 {0} 피해를 주고, 털을 뽑아 분신 2기(능력치 40%)를 불러냅니다.',vals:[250],
   fn(u,b,v){fxRing(b,u.x,u.y,1,'#ffcf6a');for(const e of foesOf(b,u))if(cheb(u,e)<=1)hit(b,u,e,v[0]);
     let n=0;for(const [dx,dy] of NEI8){if(n>=2)break;const x=u.x+dx,y=u.y+dy;if(inB(x,y)&&!b.grid[y][x]){spawnClone(b,u,x,y);n++;}}}},
- {id:'zeus',name:'제우스',e:'⚡',o:'greek',c:'mage',cost:5,hp:900,atk:70,as:0.7,range:4,mana:100,
-  lore:'벼락을 쥔 올림포스의 왕',sk:'천벌',sd:'모든 적에게 벼락을 내려 {0} 피해를 줍니다.',vals:[300],
+ {id:'zeus',name:'제우스',e:'⚡',o:'greek',c:'mage',cost:5,hp:920,atk:70,as:0.7,range:4,mana:88,
+  lore:'벼락을 쥔 올림포스의 왕',sk:'천벌',sd:'모든 적에게 벼락을 내려 {0} 피해를 줍니다.',vals:[340],
   fn(u,b,v){for(const e of foesOf(b,u)){fxBolt(b,e);hit(b,u,e,v[0]);}}},
+ {id:'odin',name:'오딘',e:'🐦‍⬛',o:'norse',c:'mage',cost:5,hp:950,atk:72,as:0.7,range:3,mana:70,
+  lore:'지혜를 얻으려 한쪽 눈을 바친 신들의 아버지',sk:'궁니르',sd:'대상 쪽으로 창을 던져 일직선 위의 모든 적에게 {0} 피해를 줍니다.',vals:[780],
+  fn(u,b,v){const t=pick(foesOf(b,u),e=>inLine(b,u,e).length-cheb(u,e)*.01);if(!t)return;const l=inLine(b,u,t);fxBeam(b,u,l[l.length-1],'#8ae4ff',7);for(const e of l)hit(b,u,e,v[0]);}},
+ {id:'ra',name:'라',e:'☀️',o:'egypt',c:'ranger',cost:5,hp:850,atk:88,as:0.8,range:4,mana:80,
+  lore:'태양의 배를 타고 하늘을 건너는 신들의 왕',sk:'태양의 심판',sd:'가까운 적 4명에게 불을 붙여 4초 동안 매초 {0} 피해를 줍니다.',vals:[112],
+  fn(u,b,v){for(const t of foesOf(b,u).sort((a,c)=>cheb(u,a)-cheb(u,c)).slice(0,4)){fxBeam(b,u,t,'#ffb03a',4);burn(b,u,t,v[0],4);}}},
+ {id:'morrigan',name:'모리안',e:'🐦‍⬛',o:'celt',c:'mage',cost:5,hp:900,atk:68,as:0.7,range:4,mana:90,
+  lore:'까마귀가 되어 전장의 죽음을 고르는 여신',sk:'까마귀 떼',sd:'무작위 적 5명에게 {0} 피해를 주고, 준 피해의 30%를 가장 약해진 아군 2명이 나눠 회복합니다.',vals:[340],
+  fn(u,b,v){let d=0;for(const t of shuffle(foesOf(b,u)).slice(0,5)){fxBeam(b,u,t,'#ff5a6a',4);const left=t.hp+t.shield;d+=Math.min(left,hit(b,u,t,v[0]));}
+    const al=friendsOf(b,u).sort((a,c)=>a.hp/a.maxHp-c.hp/c.maxHp).slice(0,2);for(const a of al)heal(b,a,d*.3/al.length,true);}},
 ];
 const UNIT=Object.fromEntries(UNITS.map(d=>[d.id,d]));
 const BY_COST=[[],[],[],[],[],[]];UNITS.forEach(d=>BY_COST[d.cost].push(d.id));
@@ -153,17 +184,23 @@ function combine(p){
     if(p===human){if(keep.inst.star===3)awaken(keep.inst.id);else{toast(`${UNIT[keep.inst.id].name} 2성!`);SND.play('star2');}}
   }
 }
-// one hero short of a whole set: that hero shows up more often from level 6
+// one hero short of a whole set: the heroes that would finish it show up more often from level 6
 const LAST_ONE=.15;
 function missingOne(p){
   const have=new Set(slotsOf(p).map(s=>s.inst.id)),r=[];
-  for(const k in TRAITS){const no=UNITS.filter(d=>(d.o===k||d.c===k)&&!have.has(d.id));if(no.length===1&&!r.includes(no[0].id))r.push(no[0].id);}
+  for(const k in TRAITS){const all=UNITS.filter(d=>d.o===k||d.c===k),no=all.filter(d=>!have.has(d.id));if(all.length-no.length===stepsOf(k)[2]-1)for(const d of no)if(!r.includes(d.id))r.push(d.id);}
   return r;
+}
+// heroes you already own come up a little more often, so that copies still meet in a pool of thirty
+const OWNED=1.5;
+function drawHero(p,cost){
+  const own=new Set(slotsOf(p).filter(s=>s.inst.star<3).map(s=>s.inst.id)),pool=BY_COST[cost],w=id=>own.has(id)?OWNED:1;
+  let r=Math.random()*pool.reduce((a,id)=>a+w(id),0);for(const id of pool){r-=w(id);if(r<0)return id;}return pool[pool.length-1];
 }
 // keep = the shop is locked: unsold cards stay, only the sold slots are refilled
 function rollShop(p,keep){
   const odds=ODDS[p.level],old=keep?p.shop:[];p.shop=[];
-  for(let i=0;i<5;i++){if(old[i]){p.shop.push(old[i]);continue;}let r=Math.random()*100,t=0;while(t<4&&r>=odds[t]){r-=odds[t];t++;}const pool=BY_COST[t+1];p.shop.push(pool[Math.random()*pool.length|0]);}
+  for(let i=0;i<5;i++){if(old[i]){p.shop.push(old[i]);continue;}let r=Math.random()*100,t=0;while(t<4&&r>=odds[t]){r-=odds[t];t++;}p.shop.push(drawHero(p,t+1));}
   if(p.level>=6&&Math.random()<LAST_ONE){const m=missingOne(p).filter(id=>!p.shop.includes(id)),free=[0,1,2,3,4].filter(i=>!old[i]);if(m.length&&free.length)p.shop[free[Math.random()*free.length|0]]=m[Math.random()*m.length|0];}
 }
 function addXP(p,n){if(p.level>=MAX_LEVEL)return;p.xp+=n;while(p.level<MAX_LEVEL&&p.xp>=XP_NEED[p.level]){p.xp-=XP_NEED[p.level];p.level++;}if(p.level>=MAX_LEVEL)p.xp=0;}
@@ -262,11 +299,12 @@ function createBattle(home,away,visual){
 }
 function spawnClone(b,u,x,y){
   const c=Object.assign({},u,{uid:++uidc,x,y,ox:u.x,oy:u.y,mv:MOVE_T,lg:0,maxHp:u.maxHp*0.4,hp:u.maxHp*0.4,atk:u.atk*0.4,
-    mana:0,maxMana:Infinity,shield:0,stun:0,target:null,clone:true,dmg:0,revive:0,atkT:0,castT:0,hitT:0,raged:false,cd:0.3});
+    mana:0,maxMana:Infinity,shield:0,stun:0,target:null,clone:true,dmg:0,revive:0,atkT:0,castT:0,hitT:0,raged:false,cd:0.3,burns:null,slow:0,inv:0});
   b.units.push(c);b.grid[y][x]=c;
 }
 function hit(b,src,t,amt,opt={}){
   if(!t.alive)return 0;
+  if(t.inv>0){fxNum(b,t,'무적','#ffe48a');return 0;}
   if((opt.basic||t.dodgeAll&&!opt.pure)&&t.dodge&&Math.random()<t.dodge){fxNum(b,t,'회피','#cfd6e6');return 0;}
   if(!opt.pure)amt*=(1-t.dr)*(b.t>=DUSK_T?2:1);
   if(b.visual){if(src)src.dmg=(src.dmg||0)+Math.min(amt,Math.max(0,t.hp)+t.shield);SND.play('hit');}
@@ -284,6 +322,15 @@ function hit(b,src,t,amt,opt={}){
 function heal(b,u,amt,show){if(!u.alive)return;u.hp=Math.min(u.maxHp,u.hp+amt);if(show||amt>=40)fxNum(b,u,'+'+Math.round(amt),'#7fe0a4');}
 function addShield(b,u,amt){u.shield+=amt;fxRing(b,u.x,u.y,0,'#ffffff');}
 function stun(b,u,s){if(u.alive)u.stun=Math.max(u.stun,s);}
+const SLOW=.6;
+function chill(b,u,s){if(u.alive)u.slow=Math.max(u.slow||0,s);}
+function burn(b,src,t,d,n){if(!t.alive)return;(t.burns=t.burns||[]).push({src,d,n,w:1});}
+// foes on the ray from u through t
+function inLine(b,u,t){const dx=t.x-u.x,dy=t.y-u.y,L=Math.hypot(dx,dy)||1;return foesOf(b,u).map(e=>({e,a:((e.x-u.x)*dx+(e.y-u.y)*dy)/L,o:Math.abs((e.x-u.x)*dy-(e.y-u.y)*dx)/L})).filter(q=>q.a>0&&q.o<.75).sort((p,q)=>p.a-q.a).map(q=>q.e);}
+function push(b,u,t){ // one cell straight away from u, if that cell is free
+  const x=t.x+Math.sign(t.x-u.x),y=t.y+Math.sign(t.y-u.y);if(!inB(x,y)||b.grid[y][x])return;
+  b.grid[t.y][t.x]=null;t.ox=t.x;t.oy=t.y;t.x=x;t.y=y;b.grid[y][x]=t;t.mv=MOVE_T*.6;
+}
 function stepToward(b,u,t){
   const N=COLS*ROWS,prev=new Int16Array(N).fill(-1),seen=new Uint8Array(N);
   const start=u.y*COLS+u.x;seen[start]=1;const q=[start];
@@ -305,10 +352,13 @@ function stepBattle(b,dt){
     if(!u.alive)continue;
     if(u.lg>0)u.lg-=dt;
     if(u.regen)u.hp=Math.min(u.maxHp,u.hp+u.maxHp*u.regen*dt);
-    if(u.mv>0){u.mv-=dt;continue;}
+    if(u.inv>0)u.inv-=dt;
+    if(u.burns){for(const q of u.burns){q.w-=dt;if(q.w<=0&&u.alive){q.w+=1;q.n--;hit(b,q.src,u,q.d);}}u.burns=u.burns.filter(q=>q.n>0);if(!u.burns.length)u.burns=null;if(!u.alive)continue;}
+    const sl=u.slow>0?SLOW:1;if(u.slow>0)u.slow-=dt;
+    if(u.mv>0){u.mv-=dt*sl;continue;}
     if(u.stun>0){u.stun-=dt;continue;}
     const fs=foesOf(b,u);if(!fs.length)break;
-    u.cd-=dt;
+    u.cd-=dt*sl;
     if(u.mana>=u.maxMana){
       u.mana=0;u.castT=.7;if(b.visual)SND.play('skill');const v=u.def.vals.map(x=>x*STAR_MUL[u.star-1]*u.sp);
       fxLabel(b,u,u.def.sk);u.def.fn(u,b,v);u.cd=Math.max(u.cd,0.25);continue;
@@ -456,7 +506,7 @@ function awaken(id){ // a hero reaching 3 stars gets a full-width cut-in
 }
 async function setDone(k){ // the whole set of a trait stands on the board
   const t=TRAITS[k],c=$('cut'),bg=`img/bg_${t.kind==='origin'?k:arena}.webp`,star=id=>Math.max(1,...slotsOf(human).filter(s=>s.where==='board'&&s.inst.id===id).map(s=>s.inst.star));
-  const crew=UNITS.filter(d=>d.o===k||d.c===k).map(d=>[d.id,star(d.id)]);
+  const on=new Set(slotsOf(human).filter(s=>s.where==='board').map(s=>s.inst.id)),crew=UNITS.filter(d=>(d.o===k||d.c===k)&&on.has(d.id)).map(d=>[d.id,star(d.id)]);
   // fetch the drawings first (for 1.5 s at most), so the scene never plays without its heroes
   await Promise.race([Promise.all([bg,...crew.map(([id,s])=>artSrc(id,s))].map(u=>{const i=new Image();i.src=u;return i.decode().catch(()=>{});})),new Promise(r=>setTimeout(r,1500))]);
   if(!playing||phase!=='prep'||tierOf(traitCounts(human)[k]||0,k)<3)return;
@@ -885,6 +935,11 @@ function drawBars(u){
   if(isFinite(u.maxMana)){ctx.fillStyle='#62a8ff';ctx.fillRect(bx,by+h1+1,bw*Math.min(1,u.mana/u.maxMana),h2);}
   if(!u.clone&&u.star>1)text('★'.repeat(u.star),px,by-6*k,10,u.star===3?'#ffd84a':'#eef3ff');
   if(u.stun>0){const a=performance.now()/260;for(let i=0;i<3;i++){const b=a+i*2.09;text('✦',px+Math.cos(b)*bw*.36,py+9*k+Math.sin(b)*4*k,11,'#ffe27a');}}
+  // small marks beside the bar: frost, fire, and a golden shell while nothing can hurt the unit
+  let mx=bx-7*k;const mark=(c,fn)=>{ctx.save();ctx.lineJoin=ctx.lineCap='round';for(const [w,q] of [[4.6*k,'rgba(43,32,54,.9)'],[1.9*k,c]]){ctx.strokeStyle=ctx.fillStyle=q;ctx.lineWidth=w;fn(mx,by+3*k);}ctx.restore();mx-=12*k;};
+  if(u.slow>0)mark('#aee8ff',(x,y)=>{ctx.beginPath();for(let i=0;i<3;i++){const a=i*Math.PI/3+.52,c=Math.cos(a)*4.6*k,d=Math.sin(a)*4.6*k;ctx.moveTo(x-c,y-d);ctx.lineTo(x+c,y+d);}ctx.stroke();});
+  if(u.burns)mark('#ff9a2a',(x,y)=>{ctx.beginPath();ctx.moveTo(x,y-5.4*k);ctx.quadraticCurveTo(x+5.4*k,y+.5*k,x,y+4.6*k);ctx.quadraticCurveTo(x-5.4*k,y+.5*k,x,y-5.4*k);ctx.stroke();ctx.fill();});
+  if(u.inv>0){const [ax,ay]=proj(x,y,.55),r=cellW(x,y);ctx.save();ctx.globalAlpha=.55+.3*Math.sin(performance.now()/90);ctx.strokeStyle='#ffe48a';ctx.lineWidth=3*k;ctx.shadowColor='#ffd23a';ctx.shadowBlur=12;ctx.beginPath();ctx.ellipse(ax,ay,r*.46,r*.62,0,0,7);ctx.stroke();ctx.restore();}
 }
 function drawFx(b){
   const k=uiK();
