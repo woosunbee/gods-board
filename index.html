@@ -14,7 +14,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;700&family=Jua&display=swap">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=31">
 </head>
 <body>
 <div id="sky"><i></i><i></i></div><canvas id="amb"></canvas>
@@ -23,7 +23,7 @@
   <div class="logo"><h1>신들의 장기판</h1><p>세계 신화의 영웅을 모아 싸우는 오토배틀러</p></div>
   <div class="cast" id="cast"></div>
   <div class="menu"><button class="primary" id="btnStart" type="button" disabled>불러오는 중</button>
-    <div class="row"><button class="btn" id="btnResume" type="button" hidden>이어하기</button><button class="btn" id="btnTDex" type="button">영웅 도감</button><button class="btn" id="btnTHelp" type="button">규칙</button></div><p id="best"></p></div>
+    <div class="row"><button class="btn" id="btnResume" type="button" hidden>이어하기</button><button class="btn" id="btnFriends" type="button">친구와 하기</button><button class="btn" id="btnTDex" type="button">영웅 도감</button><button class="btn" id="btnTHelp" type="button">규칙</button></div><p id="best"></p></div>
 </section>
 
 <div class="wrap" id="app">
@@ -91,12 +91,31 @@
       <li><b>벤치 정렬</b>(A키)을 켜면 벤치에서 같은 영웅끼리 바로 옆에 모이고 빈칸 없이 왼쪽부터 채워집니다. 끄면 놓은 자리에 그대로 있습니다.</li>
       <li><b>보스 라운드</b>: 5라운드마다 다른 참가자 대신 모두가 같은 신화 속 괴물과 따로 싸웁니다. 쓰러뜨리면 <b>보상 3개 중 하나</b>를 고르고, 지거나 시간이 다 되면 라운드 기본 피해의 2배를 잃습니다. 보스에게 져서 탈락하지는 않습니다. 보스는 기절 시간이 절반이고, 밀려나거나 처형되지 않습니다.</li>
       <li><b>참가자 성격</b>: 돌격형은 초반에, 저축형은 후반에 강하고, 수련형은 값싼 영웅을 3성까지 키웁니다. 이름 옆 표시로 알 수 있고 게임마다 바뀝니다.</li>
+      <li><b>친구와 하기</b>: 한 명이 방을 만들고 코드나 링크를 보내면 최대 8명이 함께 합니다. 준비 시간은 45초이고, 모두 준비 완료를 누르면 바로 싸웁니다. 친구의 배치는 지난 전투 때의 모습으로 보입니다. 방장이 나가면 게임이 끝나고, 다른 사람이 나가면 AI가 이어서 합니다.</li>
       <li>유닛을 상점 칸으로 끌어다 놓거나 우클릭하면 판매(산 가격 그대로 환불).</li>
       <li>마나는 공격할 때 +10, 맞을 때 +5. 가득 차면 스킬을 씁니다.</li>
       <li>전투는 최대 <b>60초</b>이고, <b>마지막 20초</b>는 <b>신들의 황혼</b>: 모든 피해가 2.5배가 됩니다. 60초가 지나면 무승부이고 양쪽 모두 체력을 잃습니다. 남은 시간은 전투 중에 위쪽 출전 칸 자리에 나옵니다. 전투 속도를 올리면 시간도 그만큼 빨리 갑니다.</li>
     </ul><div class="row"><button class="primary" id="btnHelpClose" type="button">알겠어요</button></div></div></div>
 
 <div class="modal" id="rewardModal" hidden><div class="box rwbox" tabindex="-1" role="dialog" aria-labelledby="rwTitle"><h2 id="rwTitle"><span id="rwName"></span> 토벌 보상</h2><p class="rwsub">하나를 고르세요.</p><div class="rwlist" id="rwList"></div><div class="row"><button class="btn" id="btnRwLater" type="button">전장 보기</button></div></div></div>
+
+<div class="modal" id="netModal" hidden><div class="box netbox" role="dialog" aria-labelledby="netTitle"><h2 id="netTitle">친구와 하기</h2>
+  <div id="netEntry">
+    <label class="fld">이름<input id="netName" type="text" maxlength="8" placeholder="8자까지" autocomplete="off"></label>
+    <button class="primary" id="btnHost" type="button">방 만들기</button>
+    <p class="or">친구가 만든 방이 있다면</p>
+    <form class="join" id="netForm"><label class="fld">방 코드<input id="netInput" type="text" maxlength="5" placeholder="ABCDE" autocomplete="off" autocapitalize="characters" spellcheck="false"></label><button class="btn" id="btnJoin" type="submit">참가</button></form>
+    <p class="fine">최대 8명까지 함께 하고, 빈자리는 AI가 채웁니다. 서버 없이 서로의 브라우저를 직접 잇기 때문에, 함께 하는 사람에게 내 인터넷 주소(IP)가 전달됩니다. 아는 사람과 하세요.</p>
+  </div>
+  <div id="netRoom" hidden>
+    <div class="code"><small>방 코드</small><b id="netCode"></b><span><button class="btn" id="btnNetCopy" type="button">초대 링크 복사</button><button class="btn" id="btnNetShare" type="button">공유</button></span></div>
+    <ul class="seats" id="netSeats"></ul><p class="fine" id="netHint"></p>
+  </div>
+  <p class="netmsg" id="netMsg" role="status"></p>
+  <div class="row"><button class="btn" id="btnNetClose" type="button">닫기</button><button class="primary" id="btnNetStart" type="button" hidden>게임 시작</button></div>
+</div></div>
+<div class="modal" id="leaveModal" hidden><div class="box" style="max-width:420px" role="dialog" aria-labelledby="leaveTitle"><h2 id="leaveTitle">방에서 나갈까요?</h2><p id="leaveText"></p><div class="row"><button class="btn" id="btnStay" type="button">계속 하기</button><button class="primary" id="btnLeave" type="button">나가기</button></div></div></div>
+<div id="netBar" role="status" hidden>연결이 끊겼습니다. 다시 잇는 중입니다…</div>
 
 <div class="modal" id="endModal" hidden><div class="box end">
   <div class="hero2" id="endHero"></div><h2 id="endTitle"></h2><div class="big" id="endPlace"></div><p id="endText" style="margin:0"></p><div class="team" id="endTeam"></div>
@@ -105,10 +124,11 @@
 <div id="sheet" hidden><div class="panel"></div></div><div id="cut" hidden></div><div id="toast" role="status"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script src="models.js"></script>
-<script src="arena.js"></script>
-<script src="sound.js"></script>
-<script src="icons.js"></script>
-<script src="game.js"></script>
+<script src="models.js?v=31"></script>
+<script src="arena.js?v=31"></script>
+<script src="sound.js?v=31"></script>
+<script src="icons.js?v=31"></script>
+<script src="game.js?v=31"></script>
+<script src="net.js?v=31"></script>
 </body>
 </html>
