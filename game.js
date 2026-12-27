@@ -448,7 +448,7 @@ function startBattle(){
   if(phase!=='prep')return;
   autoPlace(human);if(!boardCount(human)){deny('먼저 상점에서 영웅을 사세요.');return;}
   phase='battle';results=[];clearTimeout(cutT);$('cut').hidden=true;$('cut').innerHTML='';SND.play('fight');SND.fight(true);dmgT=0;
-  if(!infoHero){const top=slotsOf(human).filter(s=>s.where==='board').map(s=>s.inst).sort((a,c)=>instValue(c)-instValue(a))[0];showUnitInfo(top.id,top.star);}
+  if(!infoHero&&!infoPlayer){const top=slotsOf(human).filter(s=>s.where==='board').map(s=>s.inst).sort((a,c)=>instValue(c)-instValue(a))[0];showUnitInfo(top.id,top.star);}
   for(const pr of pairs){
     const b=createBattle(pr[0],pr[1],pr===myPair);
     if(pr===myPair){battle=b;}else{runHeadless(b);results.push([pr,b]);}
@@ -601,30 +601,53 @@ function renderTraits(){
     el.appendChild(d);
   }
 }
-function renderPlayers(){
+const boardOf=p=>slotsOf(p).filter(s=>s.where==='board').map(s=>s.inst).sort((a,c)=>c.star-a.star||UNIT[c.id].cost-UNIT[a.id].cost||a.id.localeCompare(c.id));
+const activeOf=p=>{const c=traitCounts(p);return Object.keys(c).map(k=>({k,n:c[k],t:tierOf(c[k],k)})).filter(o=>o.t).sort((a,b)=>b.t-a.t||b.n-a.n);};
+const mini=i=>`<span class="mf" style="--oc:${ORIGIN_COLOR[UNIT[i.id].o]};--sc:${STAR_COLOR[i.star-1]}">${artImg(i.id,i.star,1)}${i.star>1?`<u>${'<b></b>'.repeat(i.star)}</u>`:''}</span>`;
+let infoPlayer=null,plRows=[];
+function renderPlayers(){ // every player with the heroes on their board; only rows that changed are drawn again
   const el=$('plist'),opp=myPair?myPair[1]:null;
   const list=players.slice().sort((a,b)=>(b.alive-a.alive)||(b.hp-a.hp)||(a.place-b.place));
   $('pcount').textContent=`${players.filter(p=>p.alive).length}/${players.length} 생존`;
-  el.innerHTML=list.map(p=>{const vs=p===opp&&p.alive;return `<div class="pl${p===human?' me':''}${p.alive?'':' dead'}${vs?' vs':''}" title="${esc(p.name)} · 레벨 ${p.level}${vs?' · 이번 상대':''}"><span class="pav">${avatar(p)}<i>${p.level}</i></span><span class="who">${esc(p.name)}</span><span class="hpv">${p.alive?p.hp:p.place+'위'}</span><span class="bar"><i style="width:${p.hp/START_HP*100}%"></i></span>${vs?'<em>상대</em>':''}</div>`;}).join('');
+  if(el.children.length!==list.length){el.innerHTML='<button type="button"></button>'.repeat(list.length);plRows=[];}
+  list.forEach((p,i)=>{
+    const vs=p===opp&&p.alive,team=boardOf(p),act=activeOf(p),b=el.children[i];
+    const cls=`pl${p===human?' me':''}${p.alive?'':' dead'}${vs?' vs':''}`;
+    const label=`${p.name}, 레벨 ${p.level}, ${p.alive?`체력 ${p.hp}`:`${p.place}위로 탈락`}${vs?', 이번 상대':''}. 출전: ${team.map(u=>`${UNIT[u.id].name} ${u.star}성`).join(', ')||'없음'}`;
+    const html=`<span class="pav">${avatar(p)}<i>${p.level}</i></span><span class="pn"><span class="who">${esc(p.name)}</span>${vs?'<em>상대</em>':''}<span class="bar"><i style="width:${p.hp/START_HP*100}%"></i></span><span class="pt">${act.slice(0,4).map(o=>`<i class="${o.t===3?'full':''}" style="--oc:${ORIGIN_COLOR[o.k]}">${ico(o.k)}</i>`).join('')}</span><span class="hpv">${p.alive?p.hp:p.place+'위'}</span></span><span class="mt">${team.map(mini).join('')||'<small>출전한 영웅 없음</small>'}</span>`;
+    b.dataset.p=players.indexOf(p);const key=cls+label+html;if(plRows[i]===key)return;plRows[i]=key;
+    b.className=cls;b.setAttribute('aria-label',label);b.innerHTML=html;
+  });
+  if(infoPlayer){if(players.includes(infoPlayer))showPlayerInfo(infoPlayer);else infoPlayer=null;}
 }
+function showPlayerInfo(p){
+  infoHero=null;hoverKey='';infoPlayer=p;
+  const team=boardOf(p),act=activeOf(p);
+  $('info').innerHTML=`<div class="ph">${avatar(p)}<h2>${esc(p.name)}<small>레벨 ${p.level} · ${p.alive?`체력 ${p.hp}`:`${p.place}위로 탈락`}</small></h2></div>
+    ${team.length?`<div class="tunits named">${team.map(i=>`<div>${face(i.id,i.star)}<small>${esc(UNIT[i.id].name)}</small></div>`).join('')}</div>`:'<p class="none">아직 출전한 영웅이 없습니다.</p>'}
+    ${act.length?`<div class="pact">${act.map(o=>`<div style="--oc:${ORIGIN_COLOR[o.k]}"${o.t===3?' class="full"':''}>${ico(o.k)}<b>${TRAITS[o.k].name} ${o.n}</b><span>${TRAITS[o.k].desc(TRAITS[o.k].vals[o.t-1],o.t-1)}</span></div>`).join('')}</div>`:team.length?'<p class="none">켜진 시너지가 없습니다.</p>':''}`;
+}
+{const at=e=>{const b=e.target.closest('.pl');return b&&players[+b.dataset.p];};
+ $('plist').addEventListener('mouseover',e=>{const p=at(e);if(p&&p!==infoPlayer&&!small())showPlayerInfo(p);});
+ $('plist').addEventListener('click',e=>{const p=at(e);if(!p)return;showPlayerInfo(p);if(small())openSheet();else SND.play('click');});}
 const chips=d=>`<div class="chips">${[d.o,d.c].map(k=>`<span class="chip" style="--cc:${ORIGIN_COLOR[k]};--ci:#fff">${ico(k)}${TRAITS[k].name}</span>`).join('')}</div>`;
 const statGrid=(d,star,live)=>{const m=STAR_MUL[star-1];return `<div class="sgrid"><div><small>${ico('heart')}체력</small>${live?`${Math.round(live.hp)}`:Math.round(d.hp*m)}</div><div><small>${ico('atk')}공격력</small>${Math.round(live?live.atk:d.atk*m)}</div><div><small>${ico('speed')}공속</small>${(live?live.as:d.as).toFixed(2)}</div>
     <div><small>${ico('range')}사거리</small>${d.range===1?'근접':d.range+'칸'}</div><div><small>${ico('mana')}마나</small>${d.mana}</div><div><small>${ico('coin')}판매가</small>${d.cost*Math.pow(3,star-1)}</div></div>`;};
 const skillBox=(d,star)=>`<div class="skill"><b>${esc(d.sk)}</b>${esc(d.sd).replace(/\{(\d)\}/g,(_,i)=>fmtVals(d.vals[+i],star))}</div>`;
 function fmtVals(base,star){return STAR_MUL.map((m,i)=>{const v=Math.round(base*m);return i===star-1?`<span class="cur">${v}</span>`:v;}).join(' / ');}
 function showUnitInfo(id,star,live){
-  const d=UNIT[id];infoHero=id;infoStar=star;
+  const d=UNIT[id];infoPlayer=null;infoHero=id;infoStar=star;
   $('info').innerHTML=`<div class="hero" style="--oc:${ORIGIN_COLOR[d.o]};--tc:${TIER_COLOR[d.cost]};--sc:${STAR_COLOR[star-1]};background-image:url(img/bg_${d.o}.webp)">${artImg(id,star)}<span class="st">${'★'.repeat(star)}</span><span class="cc">${d.cost}</span></div>
     <h3>${esc(d.name)}</h3>${chips(d)}${statGrid(d,star,live)}${skillBox(d,star)}`;
 }
 function traitUnits(k,own){return UNITS.filter(d=>d.o===k||d.c===k).sort((a,b)=>a.cost-b.cost).map(d=>face(d.id,1,own&&!own.has(d.id)?' miss':'')).join('');}
 function showTraitInfo(k){
-  infoHero=null;hoverKey='';
+  infoPlayer=null;infoHero=null;hoverKey='';
   const t=TRAITS[k],tier=tierOf(traitCounts(human)[k]||0,k),own=new Set(slotsOf(human).filter(s=>s.where==='board').map(s=>s.inst.id));
   $('info').innerHTML=`<h2>${t.name} · ${t.title}</h2><div style="--oc:${ORIGIN_COLOR[k]}">${stepsOf(k).map((n,i)=>`<div class="tl${tier===i+1?' lit':''}${i===2?' full':''}"><b>${n}명</b> ${stepText(k,i)}</div>`).join('')}</div><div class="tunits">${traitUnits(k,own)}</div>`;
 }
 function showDefaultInfo(){
-  infoHero=null;
+  infoPlayer=null;infoHero=null;
   $('info').innerHTML=`<h2>이렇게 시작하세요</h2><ul class="tips">
     <li>상점 카드를 눌러 영웅을 삽니다.</li>
     <li>벤치의 영웅을 판 아래쪽 4줄로 끌어다 놓습니다.</li>
