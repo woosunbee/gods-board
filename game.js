@@ -1,7 +1,7 @@
 'use strict';
 // ───────────────────────── constants
 const COLS=7, ROWS=8, HALF=4, BENCH=8;
-const STEP=0.05, MOVE_T=0.38, TIME_LIMIT=60, DUSK_T=TIME_LIMIT-20;
+const STEP=0.05, MOVE_T=0.38, TIME_LIMIT=60, DUSK_T=TIME_LIMIT-20, DUSK_MUL=2.5;
 const STAR_MUL=[1,1.8,3.2];
 const TIER_COLOR=['#888','#9aa3ae','#4fae68','#4a90e0','#a566e6','#f0a92a'];
 const ODDS={1:[100,0,0,0,0],2:[100,0,0,0,0],3:[75,25,0,0,0],4:[55,30,15,0,0],5:[42,33,20,5,0],6:[27,35,26,10,2],7:[16,24,32,20,8],8:[10,15,28,29,18]};
@@ -306,7 +306,7 @@ function hit(b,src,t,amt,opt={}){
   if(!t.alive)return 0;
   if(t.inv>0){fxNum(b,t,'무적','#ffe48a');return 0;}
   if((opt.basic||t.dodgeAll&&!opt.pure)&&t.dodge&&Math.random()<t.dodge){fxNum(b,t,'회피','#cfd6e6');return 0;}
-  if(!opt.pure)amt*=(1-t.dr)*(b.t>=DUSK_T?2:1);
+  if(!opt.pure)amt*=(1-t.dr)*(b.t>=DUSK_T?DUSK_MUL:1);
   if(b.visual){if(src)src.dmg=(src.dmg||0)+Math.min(amt,Math.max(0,t.hp)+t.shield);SND.play('hit');}
   let a=amt;
   if(t.shield>0){const s=Math.min(t.shield,a);t.shield-=s;a-=s;}
@@ -535,7 +535,7 @@ function updateUI(){
   $('dmgPanel').hidden=prep;if(!prep)renderDamage();
   renderShop();renderTraits();renderPlayers();saveGame();
 }
-// time left until the battle is called a draw; the notch marks the dusk, when all damage doubles
+// time left until the battle is called a draw; the notch marks the dusk, when all damage grows
 let clockKey='';
 function renderClock(){
   const e=$('clock'),on=phase==='battle'&&battle&&!battle.over;if(!on){if(!e.hidden){e.hidden=true;clockKey='';}return;}
@@ -543,7 +543,7 @@ function renderClock(){
   e.querySelector('i').style.transform=`scaleX(${(left/TIME_LIMIT).toFixed(4)})`;
   if(key===clockKey)return;clockKey=key;e.hidden=false;e.querySelector('s').style.left=(1-DUSK_T/TIME_LIMIT)*100+'%';
   e.className='clock'+(dusk?' dusk':'')+(s<=5?' last':'');
-  e.firstElementChild.innerHTML=`${dusk?'<em>황혼 · 피해 2배</em>':''}무승부까지<b>${s}</b>초`;
+  e.firstElementChild.innerHTML=`${dusk?`<em>황혼 · 피해 ${DUSK_MUL}배</em>`:''}무승부까지<b>${s}</b>초`;
 }
 // how many heroes stand on the board, out of how many may (= level)
 let deployKey='';
@@ -1047,7 +1047,7 @@ function frame(now){
   if(playing&&phase==='battle'&&(dmgT+=dt)>.4){dmgT=0;renderDamage();}
   if(!calm&&!low)drawAmbient(ambCv,arena,dt,now/1000);else if(ambCv.width>1)ambCv.width=1;
   if(!playing){if(G3&&!$('dexModal').hidden){drawPortraits(now);}requestAnimationFrame(frame);return;}
-  if(battle&&phase==='battle'&&battle.t>=DUSK_T&&!battle.dusk){battle.dusk=true;SND.play('dusk');toast('신들의 황혼! 모든 피해 2배');}
+  if(battle&&phase==='battle'&&battle.t>=DUSK_T&&!battle.dusk){battle.dusk=true;SND.play('dusk');toast(`신들의 황혼! 모든 피해 ${DUSK_MUL}배`);}
   renderClock();
   if(G3){drawPortraits(now);sync3D(now,dt);FULL(G3,GLW,GLH);HERO3D.view.value=GLH;G3.r.render(G3.scene,G3.cam);}
   draw();requestAnimationFrame(frame);
