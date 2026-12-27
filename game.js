@@ -1048,7 +1048,7 @@ function sync3D(now,dt){
     }
   }else{
     const opp=myPair&&myPair[1];
-    if(opp)for(let y=HALF;y<ROWS;y++)for(let x=0;x<COLS;x++){const it=opp.board[y][x];if(!it)continue;const f=figure('o'+it.uid,it.id,it.star,'dim');place(f,COLS-1-x,ROWS-1-y,PREP_YAW.B,dt,{scale:sizeOf(it.id,it.star)});HERO3D.pose(f.I,{t:t*.5});}
+    if(opp)for(let y=HALF;y<ROWS;y++)for(let x=0;x<COLS;x++){const it=opp.board[y][x];if(!it)continue;const f=figure('o'+it.uid,it.id,it.star,UNIT[it.id].boss?undefined:'dim');place(f,COLS-1-x,ROWS-1-y,PREP_YAW.B,dt,{scale:sizeOf(it.id,it.star)});HERO3D.pose(f.I,{t:t*.5});}
     for(let y=HALF;y<ROWS;y++)for(let x=0;x<COLS;x++){const it=human.board[y][x];if(it&&!(drag&&drag.moved&&drag.inst===it)){const f=figure('i'+it.uid,it.id,it.star,'n');place(f,x,y,PREP_YAW.A,dt,{team:'A',scale:starScale(it.star)});HERO3D.pose(f.I,{t});}}
   }
   human.bench.forEach((it,i)=>{if(it&&!(drag&&drag.moved&&drag.inst===it)){const f=figure('i'+it.uid,it.id,it.star,'n');place(f,benchX(i),BENCH_ROW,.12,dt,{scale:.8*starScale(it.star)});HERO3D.pose(f.I,{t});}});
