@@ -1,7 +1,7 @@
 'use strict';
 // ───────────────────────── constants
 const COLS=7, ROWS=8, HALF=4, BENCH=8;
-const STEP=0.05, MOVE_T=0.38, TIME_LIMIT=40, DUSK_T=20;
+const STEP=0.05, MOVE_T=0.38, TIME_LIMIT=60, DUSK_T=20;
 const STAR_MUL=[1,1.8,3.2];
 const TIER_COLOR=['#888','#9aa3ae','#4fae68','#4a90e0','#a566e6','#f0a92a'];
 const ODDS={1:[100,0,0,0,0],2:[100,0,0,0,0],3:[75,25,0,0,0],4:[55,30,15,0,0],5:[42,33,20,5,0],6:[27,35,26,10,2],7:[16,24,32,20,8],8:[10,15,28,29,18]};
@@ -541,7 +541,7 @@ function renderClock(){
   const e=$('clock'),on=phase==='battle'&&battle&&!battle.over;if(!on){if(!e.hidden){e.hidden=true;clockKey='';}return;}
   const left=Math.max(0,TIME_LIMIT-battle.t),s=Math.ceil(left),dusk=battle.t>=DUSK_T,key=s+'|'+dusk;
   e.querySelector('i').style.transform=`scaleX(${(left/TIME_LIMIT).toFixed(4)})`;
-  if(key===clockKey)return;clockKey=key;e.hidden=false;
+  if(key===clockKey)return;clockKey=key;e.hidden=false;e.querySelector('s').style.left=(1-DUSK_T/TIME_LIMIT)*100+'%';
   e.className='clock'+(dusk?' dusk':'')+(s<=5?' last':'');
   e.firstElementChild.innerHTML=`${dusk?'<em>황혼 · 피해 2배</em>':''}무승부까지<b>${s}</b>초`;
 }
