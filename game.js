@@ -474,6 +474,7 @@ let reward=null; // boss gifts waiting for the player to choose
 let net=null; // a game with friends (net.js); null while playing alone
 const onView=()=>net?net.view():human;
 let playing=false,live=false,arena='greek',best=null,seenUnits={};
+const wideMQ=matchMedia('(orientation:landscape) and (max-height:500px) and (min-width:560px)');
 const store={get(k){try{return JSON.parse(localStorage.getItem(k));}catch(e){return null;}},set(k,v){try{v==null?localStorage.removeItem(k):localStorage.setItem(k,JSON.stringify(v));}catch(e){}}};
 function startGame(){
   live=true;uidc=0;human=newPlayer('당신',false);players=[human,...AI_NAMES.map((n,i)=>newPlayer(n,true,i+1))];reward=null;
@@ -628,8 +629,8 @@ const $=id=>document.getElementById(id);
 const cv=$('cv'),ctx=cv.getContext('2d');
 let toastT=0,dmgT=0;
 // during a battle the shop is idle, so messages sit over it and never cover the fight
-function toast(msg){const t=$('toast');t.textContent=msg;let top='';
-  if(phase==='battle'&&playing){const r=$('shop').getBoundingClientRect(),h=t.offsetHeight;top=Math.min(r.top+(r.height-h)/2,innerHeight-h-12)+'px';}t.style.top=top;
+function toast(msg){const t=$('toast');t.textContent=msg;let top='',left='',mw='';
+  if(phase==='battle'&&playing){const r=$('shop').getBoundingClientRect();if(wideMQ.matches){left=r.left+r.width/2+'px';mw=r.width-12+'px';t.style.maxWidth=mw;}const h=t.offsetHeight;top=Math.min(r.top+(r.height-h)/2,innerHeight-h-12)+'px';}t.style.top=top;t.style.left=left;t.style.maxWidth=mw;
   t.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('show'),1700);}
 function deny(msg){toast(msg);SND.play('deny');}
 let cutT=0;
@@ -851,7 +852,7 @@ function hoverInfo(px,py){
   if(it){const k='i'+it.uid+'_'+it.star;if(k!==hoverKey){hoverKey=k;showUnitInfo(it.id,it.star);}}
 }
 let tapT=null,ptype='mouse';
-const small=()=>innerWidth<=820;
+const small=()=>innerWidth<=820||wideMQ.matches;
 function openSheet(){const s=$('sheet');s.firstElementChild.innerHTML=$('info').innerHTML;s.hidden=false;SND.play('click');}
 $('sheet').addEventListener('click',()=>{$('sheet').hidden=true;});
 cv.addEventListener('pointerdown',e=>{
@@ -896,7 +897,20 @@ $('btnSpeed').addEventListener('click',()=>{SND.play('click');if(net)net.act({k:
 const openHelp=()=>{SND.play('click');$('helpModal').hidden=false;$('btnHelpClose').focus();};
 $('btnHelp').addEventListener('click',openHelp);$('btnTHelp').addEventListener('click',openHelp);
 $('btnHelpClose').addEventListener('click',()=>{$('helpModal').hidden=true;});
+// a phone held sideways: everything on one screen, with one side panel that can be switched (players / battle record / none)
+let panel=store.get('gods.panel')||'players';
+function setPanel(v){panel=v;store.set('gods.panel',v);document.body.classList.toggle('p-players',v==='players');document.body.classList.toggle('p-rec',v==='rec');
+  for(const [id,k] of [['btnPlayers','players'],['btnRec','rec']]){$(id).classList.toggle('on',v===k);$(id).setAttribute('aria-pressed',v===k);}}
+for(const [id,k] of [['btnPlayers','players'],['btnRec','rec']])$(id).addEventListener('click',()=>{SND.play('click');setPanel(panel===k?'none':k);});
+const openMore=on=>{$('more').classList.toggle('open',on);$('btnMore').setAttribute('aria-expanded',on);};
+$('btnMore').addEventListener('click',()=>{SND.play('click');openMore(!$('more').classList.contains('open'));});
+document.addEventListener('pointerdown',e=>{if(!e.target.closest('#btnMore,#more'))openMore(false);});
+$('more').addEventListener('click',e=>{if(!e.target.closest('#btnSound,#btnMusic'))openMore(false);});
+$('btnFull').hidden=!document.fullscreenEnabled;
+$('btnFull').addEventListener('click',()=>{if(document.fullscreenElement)document.exitFullscreen();else document.documentElement.requestFullscreen().then(()=>screen.orientation&&screen.orientation.lock&&screen.orientation.lock('landscape')).catch(()=>{});});
+setPanel(panel);
 function paintTools(){
+  $('btnPlayers').innerHTML=ico('people');$('btnRec').innerHTML=ico('bars');$('btnMore').innerHTML=ico('more');$('btnFull').innerHTML=ico('full');
   $('btnExit').innerHTML=ico('home')+'나가기';$('btnDex').innerHTML=ico('book');$('btnHelp').innerHTML=ico('help');
   $('btnSound').innerHTML=ico(SND.on?'sound':'mute');$('btnSound').classList.toggle('off',!SND.on);$('btnSound').setAttribute('aria-pressed',SND.on);
   $('btnMusic').innerHTML=ico('music');$('btnMusic').classList.toggle('off',!SND.music);$('btnMusic').setAttribute('aria-pressed',SND.music);
@@ -1026,8 +1040,9 @@ function fitCamera(){ // back the camera off until board, bench and the tallest 
   }
 }
 function resizeStage(){
-  const w=Math.max(260,stage.clientWidth),h=Math.round(w<520?w*.96:Math.min(w*.82,Math.max(400,innerHeight-304)));
-  DPR=low?1:Math.min(2,window.devicePixelRatio||1);GLW=w;GLH=h;cv.width=w*DPR;cv.height=h*DPR;stage.style.height=h+'px';ctx.setTransform(DPR,0,0,DPR,0,0);
+  const land=wideMQ.matches;if(land)stage.style.height='';
+  const w=Math.max(land?160:260,stage.clientWidth),h=land?Math.max(140,stage.clientHeight):Math.round(w<520?w*.96:Math.min(w*.82,Math.max(400,innerHeight-304)));
+  DPR=low?1:Math.min(2,window.devicePixelRatio||1);GLW=w;GLH=h;cv.width=w*DPR;cv.height=h*DPR;if(!land)stage.style.height=h+'px';ctx.setTransform(DPR,0,0,DPR,0,0);
   if(G3){G3.r.setPixelRatio(DPR);G3.r.setSize(w,h,false);fitCamera();}
 }
 const flatC=()=>GLH/9.9;
@@ -1244,7 +1259,7 @@ const sizeAmb=()=>{ambCv.width=innerWidth;ambCv.height=innerHeight;};sizeAmb();
 G3=init3D();resizeStage();makeThumbs();
 glCv.hidden=!G3;
 addEventListener('resize',()=>{sizeAmb();resizeStage();});
-new ResizeObserver(()=>{if(stage.clientWidth&&Math.abs(stage.clientWidth-GLW)>1)resizeStage();}).observe(stage);
+new ResizeObserver(()=>{if(stage.clientWidth&&(Math.abs(stage.clientWidth-GLW)>1||wideMQ.matches&&Math.abs(stage.clientHeight-GLH)>1))resizeStage();}).observe(stage);
 document.fonts&&document.fonts.load('20px Jua','신들의 장기판').catch(()=>{});
 human=newPlayer('당신',false);players=[human];showSky('greek');showTitle();
 { // the start button opens once the title art is in, or after four seconds
